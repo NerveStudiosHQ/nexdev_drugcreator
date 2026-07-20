@@ -141,7 +141,7 @@ Config.Pickups = {
     --   type 'scenario' → TaskStartScenarioInPlace(name)
     --   type 'anim'     → looped TaskPlayAnim(dict, anim)
     Animations = {
-        { id = 'pick',   label = 'Pick plant (kneel)',   type = 'scenario', name = 'PROP_HUMAN_GARDENER_PLANT' },
+        { id = 'pick',   label = 'Pick plant (kneel)',   type = 'scenario', name = 'WORLD_HUMAN_GARDENER_PLANT' },
         { id = 'search', label = 'Search / rummage',     type = 'anim', dict = 'anim@gangops@facility@servers@bodysearch@', anim = 'player_search' },
         { id = 'grab',   label = 'Crouch grab',          type = 'anim', dict = 'anim@mp_snowball', anim = 'pickup_snowball' },
         { id = 'clean',  label = 'Work / wipe (kneel)',  type = 'scenario', name = 'WORLD_HUMAN_MAID_CLEAN' },
@@ -166,6 +166,30 @@ Config.ScreenEffects = {
     'none', 'DrugsMichaelAliensFight', 'DrugsTrevorClownsFight', 'ChopVision', 'FocusIn',
 }
 
+-- Use animations selectable per drug in the creator panel. Played on the
+-- client when the item is consumed (after server-side validation).
+--   dict/anim  → looped upper-body animation
+--   prop/bone  → optional prop attached to the ped for the duration
+--   duration   → milliseconds the animation (and prop) stays
+Config.UseAnimations = {
+    { id = 'none',        label = 'None' },
+    {
+        id = 'smoke_joint', label = 'Smoke (joint prop)',
+        dict = 'timetable@gardener@smoking_joint', anim = 'smoke_idle',
+        prop = 'p_cs_joint_02', bone = 28422, duration = 6000,
+    },
+    {
+        id = 'eat', label = 'Swallow / eat',
+        dict = 'mp_player_inteat@burger', anim = 'mp_player_int_eat_burger',
+        duration = 3000,
+    },
+    {
+        id = 'drink', label = 'Drink',
+        dict = 'mp_player_intdrink', anim = 'loop_bottle',
+        prop = 'prop_ld_flow_bottle', bone = 28422, duration = 3500,
+    },
+}
+
 -- ═══════════════════════════════════════════════════════════════════════════
 -- DEFAULT DRUGS (seeded into data/drugs.json on first start; edit in-game after)
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -181,6 +205,7 @@ Config.DefaultDrugs = {
         item = 'weed_joint',
         price = 120,
         sellable = true,
+        useAnim = 'smoke_joint',
         effects = {
             sprint = 1.15, stamina = true, duration = 90,
             stress = 25, hunger = 10, thirst = 0, armor = 0, health = 0,

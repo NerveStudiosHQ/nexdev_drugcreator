@@ -39,6 +39,9 @@ local function playGatherAnim(pickup)
     if not preset then return end
 
     if preset.type == 'scenario' then
+        -- Scenarios fail to start while another task is running (e.g. right
+        -- after walking up), so stop the ped first.
+        ClearPedTasks(ped)
         TaskStartScenarioInPlace(ped, preset.name, 0, true)
     else
         RequestAnimDict(preset.dict)

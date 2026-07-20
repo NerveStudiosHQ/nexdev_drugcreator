@@ -41,6 +41,7 @@ function Effects.Use(src, item)
     -- this server-initiated event carrying server-clamped values.
     TriggerClientEvent('nexdev_drugcreator:client:applyEffects', src, {
         label = def.label,
+        useAnim = def.useAnim,
         sprint = fx.sprint,
         stamina = fx.stamina,
         duration = fx.duration,

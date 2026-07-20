@@ -103,6 +103,21 @@ RegisterNUICallback('removePickup', function(data, cb)
     cb(Callback.Await('removePickup', data) or { ok = false, error = 'timeout' })
 end)
 
+-- Effects preview: purely local & clamped (see client/effects.lua).
+RegisterNUICallback('previewEffects', function(data, cb)
+    if type(data) == 'table' then
+        local duration = Effects.Preview(data.effects, data.useAnim)
+        cb({ ok = duration > 0, duration = duration })
+    else
+        cb({ ok = false })
+    end
+end)
+
+RegisterNUICallback('stopPreview', function(_, cb)
+    Effects.StopPreview()
+    cb({ ok = true })
+end)
+
 RegisterNUICallback('saveSettings', function(data, cb)
     if Config.Selling.AllowPlayerOverride and type(data) == 'table' then
         local mode = data.mode

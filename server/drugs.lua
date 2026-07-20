@@ -26,12 +26,20 @@ local function sanitizeDefinition(raw)
     local item = Util.SanitizeName(raw.item)
     if not name or not label or not item then return nil, 'name, label and item are required' end
 
+    local useAnim = 'none'
+    if type(raw.useAnim) == 'string' then
+        for _, a in ipairs(Config.UseAnimations) do
+            if raw.useAnim == a.id then useAnim = a.id break end
+        end
+    end
+
     local def = {
         name = name,
         label = label,
         item = item,
         price = math.floor(Util.Clamp(raw.price, 1, 100000)),
         sellable = raw.sellable == true,
+        useAnim = useAnim,
         effects = {},
         recipe = nil,
     }
@@ -146,6 +154,7 @@ Callback.Register('getPanelData', function(src)
         pickups = Pickups.GetAll(),
         pickupModels = Config.Pickups.PropModels,
         pickupAnims = Config.Pickups.Animations,
+        useAnims = Config.UseAnimations,
     }
 end)
 
