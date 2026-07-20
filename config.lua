@@ -46,8 +46,18 @@ Config.Selling = {
     Radius            = 50.0,   -- leaving this distance from where /selldrugs was used cancels selling
     ApproachChance    = 55,     -- % chance per tick that a buyer starts walking over
     ApproachInterval  = { 8, 18 },  -- seconds (min, max) between buyer attraction attempts
-    BuyerSearchRadius = 45.0,   -- how far away eligible peds may be attracted from
+    BuyerSearchRadius = 25.0,   -- how far away eligible ambient peds may be attracted from
     MaxActiveBuyers   = 1,      -- buyers walking to the player at once
+
+    -- When no eligible ambient ped is nearby, spawn a buyer out of sight
+    -- instead so the player never waits long. Spawn distance is meters from
+    -- the player (picked at a random angle, snapped to a safe sidewalk spot).
+    SpawnBuyers       = true,
+    SpawnDistance     = { 12, 20 },
+    SpawnModels       = {
+        'a_m_y_skater_01', 'a_m_y_stbla_02', 'a_m_y_downtown_01', 'a_m_m_skidrow_01',
+        'a_f_y_hipster_02', 'a_f_y_tourist_01', 'a_m_y_soucent_01', 'a_f_y_soucent_02',
+    },
     MinSaleInterval   = 6,      -- SERVER enforced seconds between completed sales
     OfferTimeout      = 25,     -- seconds a generated offer stays valid (server enforced)
     RejectChance      = 8,      -- % chance the buyer backs out (rolled server side)

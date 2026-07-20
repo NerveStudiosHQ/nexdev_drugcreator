@@ -8,9 +8,13 @@ Selling = {
     radius = 50.0,
 }
 
+local PHONE_DICT = 'cellphone@'
+
 local phoneProp = nil
 local currentBuyer = nil
 local usedPeds = {}
+local spawnedBuyers = {}
+local inTransaction = false
 local mode, keyLabel, keyControl
 
 function Selling.RefreshSettings()
@@ -18,14 +22,39 @@ function Selling.RefreshSettings()
     keyLabel, keyControl = Settings.GetKey()
 end
 
--- ── Phone prop & animation ──────────────────────────────────────────────────
-local function attachPhone()
-    local ped = PlayerPedId()
-    local model = joaat(Config.Selling.PhoneProp)
+-- ── Helpers ─────────────────────────────────────────────────────────────────
+local function loadDict(dict)
+    RequestAnimDict(dict)
+    local deadline = GetGameTimer() + 5000
+    while not HasAnimDictLoaded(dict) and GetGameTimer() < deadline do Wait(10) end
+    return HasAnimDictLoaded(dict)
+end
+
+local function loadModel(model)
     RequestModel(model)
     local deadline = GetGameTimer() + 5000
     while not HasModelLoaded(model) and GetGameTimer() < deadline do Wait(10) end
-    if not HasModelLoaded(model) then return end
+    return HasModelLoaded(model)
+end
+
+-- ── Phone prop & animation ──────────────────────────────────────────────────
+-- Full sequence: pull the phone out (cellphone_text_in) → texting idle with
+-- occasional swipe motions → put it away (cellphone_text_out) when selling
+-- ends, and only then delete the prop.
+local function playPhoneIdle()
+    local ped = PlayerPedId()
+    TaskPlayAnim(ped, PHONE_DICT, 'cellphone_text_read_base', 8.0, -8.0, -1, 49, 0, false, false, false)
+end
+
+local function attachPhone()
+    local ped = PlayerPedId()
+    local model = joaat(Config.Selling.PhoneProp)
+    if not loadModel(model) or not loadDict(PHONE_DICT) then return end
+
+    -- Pull-out: hand comes up out of the pocket; the prop appears mid-motion
+    -- so it looks like it was actually taken out.
+    TaskPlayAnim(ped, PHONE_DICT, 'cellphone_text_in', 4.0, -4.0, -1, 50, 0, false, false, false)
+    Wait(400)
 
     local pos = GetEntityCoords(ped)
     phoneProp = CreateObject(model, pos.x, pos.y, pos.z + 0.2, true, true, false)
@@ -33,26 +62,46 @@ local function attachPhone()
         0.0, 0.0, 0.0, 0.0, 0.0, 0.0, true, true, false, true, 1, true)
     SetModelAsNoLongerNeeded(model)
 
-    RequestAnimDict('cellphone@')
-    deadline = GetGameTimer() + 5000
-    while not HasAnimDictLoaded('cellphone@') and GetGameTimer() < deadline do Wait(10) end
-    TaskPlayAnim(ped, 'cellphone@', 'cellphone_text_read_base', 4.0, -4.0, -1, 50, 0, false, false, false)
+    Wait(650)
+    playPhoneIdle()
+
+    -- Idle life: every few seconds a quick swipe/typing motion, then back to
+    -- the reading pose. Paused during hand-to-hand transactions.
+    CreateThread(function()
+        while Selling.active and phoneProp do
+            Wait(math.random(4000, 9000))
+            if Selling.active and phoneProp and not inTransaction then
+                local p = PlayerPedId()
+                TaskPlayAnim(p, PHONE_DICT, 'cellphone_swipe_screen', 8.0, -8.0, 1200, 48, 0, false, false, false)
+                Wait(1250)
+                if Selling.active and phoneProp and not inTransaction then
+                    playPhoneIdle()
+                end
+            end
+        end
+    end)
 end
 
-local function removePhone()
+local function removePhone(immediate)
+    local ped = PlayerPedId()
+    if not immediate and phoneProp and DoesEntityExist(phoneProp) and HasAnimDictLoaded(PHONE_DICT) then
+        -- Put-away: the prop is deleted mid-motion as the hand drops.
+        TaskPlayAnim(ped, PHONE_DICT, 'cellphone_text_out', 4.0, -4.0, -1, 50, 0, false, false, false)
+        Wait(600)
+    end
     if phoneProp and DoesEntityExist(phoneProp) then
         DetachEntity(phoneProp, true, false)
         DeleteEntity(phoneProp)
     end
     phoneProp = nil
-    ClearPedSecondaryTask(PlayerPedId())
+    if not immediate then Wait(400) end
+    StopAnimTask(ped, PHONE_DICT, 'cellphone_text_out', 1.0)
+    ClearPedSecondaryTask(ped)
 end
 
 local function playHandover(buyer)
     local ped = PlayerPedId()
-    RequestAnimDict('mp_common')
-    local deadline = GetGameTimer() + 3000
-    while not HasAnimDictLoaded('mp_common') and GetGameTimer() < deadline do Wait(10) end
+    if not loadDict('mp_common') then return end
     if phoneProp and DoesEntityExist(phoneProp) then SetEntityVisible(phoneProp, false, false) end
     TaskTurnPedToFaceEntity(ped, buyer, 800)
     TaskTurnPedToFaceEntity(buyer, ped, 800)
@@ -60,7 +109,10 @@ local function playHandover(buyer)
     TaskPlayAnim(ped, 'mp_common', 'givetake1_a', 4.0, -4.0, 1600, 48, 0, false, false, false)
     TaskPlayAnim(buyer, 'mp_common', 'givetake1_b', 4.0, -4.0, 1600, 48, 0, false, false, false)
     Wait(1700)
-    if phoneProp and DoesEntityExist(phoneProp) then SetEntityVisible(phoneProp, true, false) end
+    if phoneProp and DoesEntityExist(phoneProp) then
+        SetEntityVisible(phoneProp, true, false)
+        playPhoneIdle()
+    end
 end
 
 -- ── Buyer selection ─────────────────────────────────────────────────────────
@@ -73,6 +125,7 @@ local function isBlockedModel(ped)
     return blockedModels[GetEntityModel(ped)] == true
 end
 
+--- Nearest eligible ambient ped within the (small) search radius.
 local function findBuyer()
     local player = PlayerPedId()
     local pos = GetEntityCoords(player)
@@ -97,6 +150,36 @@ local function findBuyer()
     return best
 end
 
+--- Spawns a buyer near the player when no ambient ped is available, snapped
+--- to a safe sidewalk position at a random angle.
+local function spawnBuyer()
+    local models = Config.Selling.SpawnModels
+    if not models or #models == 0 then return nil end
+    local model = joaat(models[math.random(#models)])
+    if not loadModel(model) then return nil end
+
+    local pos = GetEntityCoords(PlayerPedId())
+    local dist = math.random(Config.Selling.SpawnDistance[1], Config.Selling.SpawnDistance[2]) + 0.0
+    local angle = math.rad(math.random(0, 359))
+    local x = pos.x + math.cos(angle) * dist
+    local y = pos.y + math.sin(angle) * dist
+
+    local sx, sy, sz = x, y, pos.z
+    local found, safe = GetSafeCoordForPed(x, y, pos.z, true, 16)
+    if found then
+        sx, sy, sz = safe.x, safe.y, safe.z
+    else
+        local ok, groundZ = GetGroundZFor_3dCoord(x, y, pos.z + 5.0, false)
+        if ok then sz = groundZ end
+    end
+
+    local ped = CreatePed(4, model, sx, sy, sz, math.random(0, 359) + 0.0, true, true)
+    SetModelAsNoLongerNeeded(model)
+    if not DoesEntityExist(ped) then return nil end
+    spawnedBuyers[ped] = true
+    return ped
+end
+
 local function releaseBuyer(buyer, walkAway)
     if buyer and DoesEntityExist(buyer) then
         if mode == 'target' then Bridge.RemovePedTarget(buyer) end
@@ -105,6 +188,7 @@ local function releaseBuyer(buyer, walkAway)
         if walkAway then TaskWanderStandard(buyer, 10.0, 10) end
         SetPedAsNoLongerNeeded(buyer)
     end
+    if buyer then spawnedBuyers[buyer] = nil end
     currentBuyer = nil
 end
 
@@ -116,9 +200,11 @@ end
 
 -- ── Transaction ─────────────────────────────────────────────────────────────
 local function runTransaction(buyer)
+    inTransaction = true
     local pedNet = NetworkGetEntityIsNetworked(buyer) and NetworkGetNetworkIdFromEntity(buyer) or nil
     local offer = Callback.Await('requestOffer', { pedNet = pedNet })
     if not offer or not offer.ok then
+        inTransaction = false
         releaseBuyer(buyer, true)
         return
     end
@@ -141,6 +227,7 @@ local function runTransaction(buyer)
         PlayPedAmbientSpeechNative(buyer, 'GENERIC_NO', 'SPEECH_PARAMS_FORCE')
     end
     Wait(600)
+    inTransaction = false
     releaseBuyer(buyer, true)
 end
 
@@ -189,6 +276,9 @@ local function buyerLoop()
         if math.random(100) > Config.Selling.ApproachChance then goto continue end
 
         local buyer = findBuyer()
+        if not buyer and Config.Selling.SpawnBuyers then
+            buyer = spawnBuyer()
+        end
         if not buyer then goto continue end
 
         currentBuyer = buyer
@@ -266,9 +356,10 @@ end)
 RegisterNetEvent('nexdev_drugcreator:client:stopSelling', function()
     if not Selling.active then return end
     Selling.active = false
-    removePhone()
+    removePhone(false)
     if currentBuyer then releaseBuyer(currentBuyer, true) end
     usedPeds = {}
+    spawnedBuyers = {}
     SendNUIMessage({ action = 'sellStop' })
 end)
 
@@ -279,7 +370,7 @@ RegisterKeyMapping('+nexdev_sell_interact', 'Drug Selling — accept buyer', 'ke
 
 AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
-    removePhone()
+    removePhone(true)
     if currentBuyer then releaseBuyer(currentBuyer, false) end
     SetRunSprintMultiplierForPlayer(PlayerId(), 1.0)
 end)
