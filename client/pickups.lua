@@ -7,7 +7,13 @@ local zones = {}        -- pickup id → target zone id/name
 local availableAt = {}  -- pickup id → GetGameTimer() ms when it respawns
 local busy = false
 
-local useTarget = Config.Pickups.UseTarget and Bridge.Target ~= nil
+-- Interaction mode comes from the in-game admin config ('target' | 'marker'),
+-- falling back to marker + E automatically when no target resource runs.
+local useTarget = false
+local function resolveInteraction()
+    local mode = RS.Get('pickup_interaction', Config.Pickups.UseTarget and 'target' or 'marker')
+    useTarget = mode == 'target' and Bridge.Target ~= nil
+end
 
 local function isAvailable(id)
     local at = availableAt[id]
@@ -141,19 +147,30 @@ local function clearAll()
     end
 end
 
-local function rebuild(list)
+local function rebuild(list, keepTimers)
     clearAll()
+    resolveInteraction()
     pickups = list or {}
     local now = GetGameTimer()
-    availableAt = {}
-    for _, pickup in ipairs(pickups) do
-        if pickup.availableIn and pickup.availableIn > 0 then
-            availableAt[pickup.id] = now + pickup.availableIn * 1000
+    if not keepTimers then
+        availableAt = {}
+        for _, pickup in ipairs(pickups) do
+            if pickup.availableIn and pickup.availableIn > 0 then
+                availableAt[pickup.id] = now + pickup.availableIn * 1000
+            end
         end
+    end
+    for _, pickup in ipairs(pickups) do
         spawnProp(pickup)
         addZone(pickup)
     end
 end
+
+-- Admin changed the interaction mode in the Config tab → re-wire everything,
+-- keeping the local respawn timers intact.
+AddEventHandler('nexdev_drugcreator:client:rsRefresh', function()
+    rebuild(pickups, true)
+end)
 
 RegisterNetEvent('nexdev_drugcreator:client:pickupsUpdated', function(list)
     rebuild(list)

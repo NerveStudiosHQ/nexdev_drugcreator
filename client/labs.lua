@@ -5,7 +5,13 @@ local labs = {}
 local props = {}   -- lab id → object handle
 local zones = {}   -- lab id → target zone id/name
 
-local useTarget = Config.Crafting.UseTarget and Bridge.Target ~= nil
+-- Interaction mode comes from the in-game admin config ('target' | 'marker'),
+-- falling back to marker + E automatically when no target resource runs.
+local useTarget = false
+local function resolveInteraction()
+    local mode = RS.Get('lab_interaction', Config.Crafting.UseTarget and 'target' or 'marker')
+    useTarget = mode == 'target' and Bridge.Target ~= nil
+end
 
 local function requestOpenCraft()
     TriggerServerEvent('nexdev_drugcreator:server:openCraft')
@@ -77,6 +83,7 @@ end
 
 local function rebuild(newLabs)
     clearAll()
+    resolveInteraction()
     labs = newLabs or {}
     for _, lab in ipairs(labs) do
         if lab.type == 'prop' then
@@ -86,6 +93,11 @@ local function rebuild(newLabs)
         end
     end
 end
+
+-- Admin changed the interaction mode in the Config tab → re-wire everything.
+AddEventHandler('nexdev_drugcreator:client:rsRefresh', function()
+    rebuild(labs)
+end)
 
 RegisterNetEvent('nexdev_drugcreator:client:labsUpdated', function(newLabs)
     rebuild(newLabs)

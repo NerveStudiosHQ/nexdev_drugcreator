@@ -26,7 +26,7 @@ local function inRadius(src)
     local s = sessions[src]
     if not s then return false end
     -- +5m server-side grace so lag never falsely punishes the player
-    return Util.PlayerDistance(src, s.startCoords) <= (Config.Selling.Radius + 5.0)
+    return Util.PlayerDistance(src, s.startCoords) <= (Settings.Get('sell_radius') + 5.0)
 end
 
 RegisterCommand(Config.Commands.Sell, function(src)
@@ -53,7 +53,7 @@ RegisterCommand(Config.Commands.Sell, function(src)
         lastSaleAt = 0,
     }
     TriggerClientEvent('nexdev_drugcreator:client:startSelling', src, {
-        radius = Config.Selling.Radius,
+        radius = Settings.Get('sell_radius'),
         startCoords = sessions[src].startCoords,
     })
     Bridge.Notify(src, 'You are now selling — stay within the area', 'success')
@@ -99,9 +99,10 @@ Callback.Register('requestOffer', function(src, payload)
     end
 
     local pick = candidates[math.random(#candidates)]
-    local amount = math.min(pick.have, math.random(Config.Selling.AmountRange[1], Config.Selling.AmountRange[2]))
-    local variance = Config.Selling.PriceVariance
-    local mult = variance[1] + math.random() * (variance[2] - variance[1])
+    local amount = math.min(pick.have,
+        math.random(Settings.Get('sell_amount_min'), math.max(Settings.Get('sell_amount_min'), Settings.Get('sell_amount_max'))))
+    local varMin, varMax = Settings.Get('sell_price_var_min'), Settings.Get('sell_price_var_max')
+    local mult = varMin + math.random() * math.max(0, varMax - varMin)
     local price = math.floor(pick.def.price * amount * mult)
 
     offers[src] = {
@@ -110,7 +111,7 @@ Callback.Register('requestOffer', function(src, payload)
         item = pick.def.item,
         amount = amount,
         price = price,
-        expiresAt = os.time() + Config.Selling.OfferTimeout,
+        expiresAt = os.time() + Settings.Get('sell_offer_timeout'),
     }
 
     return {
@@ -137,12 +138,12 @@ Callback.Register('acceptOffer', function(src, payload)
         return { ok = false, error = 'out of range' }
     end
     local now = os.time()
-    if (now - s.lastSaleAt) < Config.Selling.MinSaleInterval then
+    if (now - s.lastSaleAt) < Settings.Get('sell_min_interval') then
         return { ok = false, error = 'too fast' }
     end
 
     -- Buyer may back out — rolled here, never on the client.
-    if math.random(100) <= Config.Selling.RejectChance then
+    if math.random(100) <= Settings.Get('sell_reject_chance') then
         return { ok = true, sold = false, reason = 'The buyer changed their mind' }
     end
 
@@ -152,10 +153,8 @@ Callback.Register('acceptOffer', function(src, payload)
         return { ok = false, error = 'no stock' }
     end
 
-    local paid = true
-    if Config.Payment.Type == 'item' then
-        paid = Bridge.AddItem(src, Config.Payment.Item, offer.price)
-        if not paid then
+    if Settings.Get('sell_payment') == 'item' then
+        if not Bridge.AddItem(src, Settings.Get('sell_payment_item'), offer.price) then
             -- Could not carry payment: return the product instead of voiding it.
             Bridge.AddItem(src, offer.item, offer.amount)
             return { ok = false, error = 'your pockets are full' }
@@ -167,8 +166,9 @@ Callback.Register('acceptOffer', function(src, payload)
     s.lastSaleAt = now
     s.sales += 1
     s.earned += offer.price
+    Leaderboard.Record(src, offer.price)
 
-    if math.random(100) <= Config.Selling.PoliceAlertChance then
+    if math.random(100) <= Settings.Get('sell_police_chance') then
         Bridge.PoliceAlert(src)
     end
 

@@ -164,13 +164,17 @@ end
 
 -- ── Panel data ──────────────────────────────────────────────────────────────
 Callback.Register('getPanelData', function(src)
+    local isAdmin = Bridge.IsAdmin(src)
     return {
         drugs = ordered,
-        isAdmin = Bridge.IsAdmin(src),
+        isAdmin = isAdmin,
         limits = Config.EffectLimits,
         screenEffects = Config.ScreenEffects,
-        interaction = Config.Selling.Interaction,
-        allowOverride = Config.Selling.AllowPlayerOverride,
+        interaction = Settings.Get('sell_interaction'),
+        allowOverride = Settings.Get('sell_allow_override'),
+        lbVisible = Settings.Get('lb_public') or isAdmin,
+        settingsSchema = isAdmin and Settings.GetSchema() or nil,
+        settingsValues = isAdmin and Settings.GetValues() or nil,
         keys = Config.Keys,
         defaultKey = Config.Selling.Key,
         ingredientCounts = ingredientCounts(src),
@@ -246,12 +250,13 @@ Callback.Register('craftDrug', function(src, payload)
     if not Labs.IsNear(src) then return { ok = false, error = 'you are not at a lab' } end
     if not Util.RateLimit(src, 'craft', 1000) then return { ok = false, error = 'slow down' } end
 
+    local maxBatches = Settings.Get('craft_max_auto')
     local auto = type(payload) == 'table' and payload.auto == true
     local target
     if auto then
-        target = Config.Crafting.MaxAutoBatches
+        target = maxBatches
     else
-        target = math.floor(Util.Clamp(type(payload) == 'table' and payload.count or 1, 1, Config.Crafting.MaxAutoBatches))
+        target = math.floor(Util.Clamp(type(payload) == 'table' and payload.count or 1, 1, maxBatches))
     end
 
     -- At least one full cycle must be possible before we commit.

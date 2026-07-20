@@ -6,15 +6,19 @@ import CreatorTab from './components/CreatorTab.jsx'
 import LabsTab from './components/LabsTab.jsx'
 import PickupsTab from './components/PickupsTab.jsx'
 import SettingsTab from './components/SettingsTab.jsx'
+import ConfigTab from './components/ConfigTab.jsx'
+import LeaderboardTab from './components/LeaderboardTab.jsx'
 import SellHud from './components/SellHud.jsx'
 
 const IDLE_CRAFT = { active: false, name: null, made: 0, target: 0, auto: false, craftTime: 0, cycleStart: 0 }
 
 const TAB_META = {
   craft: { icon: 'flask', label: 'Craft' },
+  leaderboard: { icon: 'trophy', label: 'Top Sellers' },
   creator: { icon: 'sparkle', label: 'Creator' },
   labs: { icon: 'pin', label: 'Labs' },
   pickups: { icon: 'leaf', label: 'Pickups' },
+  config: { icon: 'gear', label: 'Config' },
   settings: { icon: 'sliders', label: 'Settings' },
 }
 
@@ -193,9 +197,11 @@ export default function App() {
 
   const tabs = [
     { id: 'craft', show: true },
+    { id: 'leaderboard', show: data?.lbVisible },
     { id: 'creator', show: data?.isAdmin },
     { id: 'labs', show: data?.isAdmin },
     { id: 'pickups', show: data?.isAdmin },
+    { id: 'config', show: data?.isAdmin },
     { id: 'settings', show: data?.allowOverride },
   ].filter((t) => t.show)
 
@@ -295,6 +301,16 @@ export default function App() {
                       pickupAnims={data.pickupAnims || []}
                       drugs={data.drugs}
                       onPickupsChanged={(pickups) => setData((d) => ({ ...d, pickups }))}
+                    />
+                  )}
+                  {shownTab === 'leaderboard' && data.lbVisible && (
+                    <LeaderboardTab isAdmin={data.isAdmin} />
+                  )}
+                  {shownTab === 'config' && data.isAdmin && (
+                    <ConfigTab
+                      schema={data.settingsSchema}
+                      values={data.settingsValues}
+                      onSaved={(settingsValues) => setData((d) => ({ ...d, settingsValues }))}
                     />
                   )}
                   {shownTab === 'settings' && data.allowOverride && (

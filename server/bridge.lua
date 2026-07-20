@@ -34,6 +34,23 @@ function Bridge.GetIdentifier(src)
     return p.PlayerData.citizenid
 end
 
+--- Character (roleplay) name, falling back to the account name.
+function Bridge.GetCharName(src)
+    local p = getPlayer(src)
+    if p then
+        if framework == 'esx' then
+            local ok, name = pcall(function() return p.getName() end)
+            if ok and type(name) == 'string' and #name > 0 then return name end
+        else
+            local ci = p.PlayerData.charinfo
+            if ci and ci.firstname then
+                return (('%s %s'):format(ci.firstname, ci.lastname or '')):match('^%s*(.-)%s*$')
+            end
+        end
+    end
+    return GetPlayerName(src) or 'Unknown'
+end
+
 function Bridge.GetItemCount(src, item)
     local p = getPlayer(src)
     if not p then return 0 end
@@ -160,9 +177,9 @@ function Bridge.RegisterUsableItem(item, cb)
     end
 end
 
---- Fires the configured police dispatch.
+--- Fires the configured police dispatch (runtime setting, config fallback).
 function Bridge.PoliceAlert(src)
-    local dispatch = Config.Selling.Dispatch
+    local dispatch = Settings and Settings.Get('sell_dispatch') or Config.Selling.Dispatch
     if dispatch == 'none' then return end
     local ped = GetPlayerPed(src)
     local coords = GetEntityCoords(ped)

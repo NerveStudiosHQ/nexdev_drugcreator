@@ -129,7 +129,7 @@ end
 local function findBuyer()
     local player = PlayerPedId()
     local pos = GetEntityCoords(player)
-    local best, bestDist = nil, Config.Selling.BuyerSearchRadius
+    local best, bestDist = nil, RS.Get('sell_search_radius', Config.Selling.BuyerSearchRadius)
 
     for _, ped in ipairs(GetGamePool('CPed')) do
         if ped ~= player
@@ -270,13 +270,14 @@ end
 -- ── Buyer loop ──────────────────────────────────────────────────────────────
 local function buyerLoop()
     while Selling.active do
-        local interval = math.random(Config.Selling.ApproachInterval[1], Config.Selling.ApproachInterval[2])
-        Wait(interval * 1000)
+        local iMin = math.floor(RS.Get('sell_interval_min', Config.Selling.ApproachInterval[1]))
+        local iMax = math.floor(RS.Get('sell_interval_max', Config.Selling.ApproachInterval[2]))
+        Wait(math.random(iMin, math.max(iMin, iMax)) * 1000)
         if not Selling.active or currentBuyer then goto continue end
-        if math.random(100) > Config.Selling.ApproachChance then goto continue end
+        if math.random(100) > RS.Get('sell_approach_chance', Config.Selling.ApproachChance) then goto continue end
 
         local buyer = findBuyer()
-        if not buyer and Config.Selling.SpawnBuyers then
+        if not buyer and RS.Get('sell_spawn_buyers', Config.Selling.SpawnBuyers) then
             buyer = spawnBuyer()
         end
         if not buyer then goto continue end

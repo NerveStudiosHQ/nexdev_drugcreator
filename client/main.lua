@@ -9,18 +9,18 @@ local KVP_KEY  = 'nexdev_drugcreator:key'
 --- falling back to config. Purely client side — the server never trusts these;
 --- they only change HOW the player triggers an interaction, not its outcome.
 function Settings.GetInteraction()
-    if Config.Selling.AllowPlayerOverride then
+    if RS.Get('sell_allow_override', Config.Selling.AllowPlayerOverride) then
         local mode = GetResourceKvpString(KVP_MODE)
         if mode == 'auto' or mode == 'keypress' or mode == 'target' then
             return mode
         end
     end
-    return Config.Selling.Interaction
+    return RS.Get('sell_interaction', Config.Selling.Interaction)
 end
 
 function Settings.GetKey()
     local key = Config.Selling.Key
-    if Config.Selling.AllowPlayerOverride then
+    if RS.Get('sell_allow_override', Config.Selling.AllowPlayerOverride) then
         local saved = GetResourceKvpString(KVP_KEY)
         if saved and Config.Keys[saved] then key = saved end
     end
@@ -118,8 +118,20 @@ RegisterNUICallback('stopPreview', function(_, cb)
     cb({ ok = true })
 end)
 
+RegisterNUICallback('saveConfig', function(data, cb)
+    cb(Callback.Await('saveConfig', data) or { ok = false, error = 'timeout' })
+end)
+
+RegisterNUICallback('getLeaderboard', function(_, cb)
+    cb(Callback.Await('getLeaderboard') or { ok = false, error = 'timeout' })
+end)
+
+RegisterNUICallback('sendLeaderboard', function(_, cb)
+    cb(Callback.Await('sendLeaderboard', nil, 10000) or { ok = false, error = 'timeout' })
+end)
+
 RegisterNUICallback('saveSettings', function(data, cb)
-    if Config.Selling.AllowPlayerOverride and type(data) == 'table' then
+    if RS.Get('sell_allow_override', Config.Selling.AllowPlayerOverride) and type(data) == 'table' then
         local mode = data.mode
         if mode == 'auto' or mode == 'keypress' or mode == 'target' then
             SetResourceKvp(KVP_MODE, mode)
