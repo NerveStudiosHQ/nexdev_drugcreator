@@ -23,15 +23,25 @@ const EMPTY = {
   useAnim: 'none',
   effects: {
     sprint: 1.0,
+    swim: 1.0,
     stamina: false,
+    jump: false,
+    lung: false,
+    nightVision: false,
+    thermal: false,
+    drunk: false,
     duration: 60,
     stress: 0,
     hunger: 0,
     thirst: 0,
     armor: 0,
     health: 0,
+    healthRegen: 0,
+    damageResist: 0,
     screen: 'none',
+    timecycle: 'none',
   },
+  overdose: { enabled: false, maxUses: 5, window: 120, damage: 35 },
   recipe: { craftTime: 10, amount: 1, ingredients: [] },
 }
 
@@ -43,7 +53,7 @@ function SectionLabel({ children }) {
   )
 }
 
-export default function CreatorTab({ drugs, limits, screenEffects, useAnims, onDrugsChanged, onPreview }) {
+export default function CreatorTab({ drugs, limits, screenEffects, timecycles, useAnims, onDrugsChanged, onPreview }) {
   const [form, setForm] = useState(EMPTY)
   const [isNew, setIsNew] = useState(true)
   const [status, setStatus] = useState(null)
@@ -58,6 +68,7 @@ export default function CreatorTab({ drugs, limits, screenEffects, useAnims, onD
       ...EMPTY,
       ...drug,
       effects: { ...EMPTY.effects, ...drug.effects },
+      overdose: { ...EMPTY.overdose, ...(drug.overdose || {}) },
       recipe: drug.recipe
         ? { ...drug.recipe, ingredients: [...drug.recipe.ingredients] }
         : { craftTime: 10, amount: 1, ingredients: [] },
@@ -96,6 +107,7 @@ export default function CreatorTab({ drugs, limits, screenEffects, useAnims, onD
   }
 
   const setFx = (key, value) => setForm((f) => ({ ...f, effects: { ...f.effects, [key]: value } }))
+  const setOd = (key, value) => setForm((f) => ({ ...f, overdose: { ...f.overdose, [key]: value } }))
   const setRecipe = (key, value) => setForm((f) => ({ ...f, recipe: { ...f.recipe, [key]: value } }))
   const setIngredient = (i, key, value) =>
     setForm((f) => {
@@ -188,8 +200,18 @@ export default function CreatorTab({ drugs, limits, screenEffects, useAnims, onD
           </Row>
         </Card>
 
-        <SectionLabel>Effects on use</SectionLabel>
+        <SectionLabel>Effects — movement</SectionLabel>
         <Card>
+          <Row label="Duration" hint="How long all timed effects last">
+            <Slider
+              value={form.effects.duration}
+              min={limits.duration.min}
+              max={limits.duration.max}
+              step={1}
+              onChange={(v) => setFx('duration', v)}
+              format={(v) => `${v}s`}
+            />
+          </Row>
           <Row label="Sprint speed">
             <Slider
               value={form.effects.sprint}
@@ -200,17 +222,53 @@ export default function CreatorTab({ drugs, limits, screenEffects, useAnims, onD
               format={(v) => `${v.toFixed(2)}x`}
             />
           </Row>
+          <Row label="Swim speed">
+            <Slider
+              value={form.effects.swim}
+              min={limits.swim.min}
+              max={limits.swim.max}
+              step={0.01}
+              onChange={(v) => setFx('swim', v)}
+              format={(v) => `${v.toFixed(2)}x`}
+            />
+          </Row>
           <Row label="Infinite stamina">
             <Toggle checked={form.effects.stamina} onChange={(v) => setFx('stamina', v)} />
           </Row>
-          <Row label="Duration">
+          <Row label="Super jump">
+            <Toggle checked={form.effects.jump} onChange={(v) => setFx('jump', v)} />
+          </Row>
+          <Row label="Deep breath" hint="Breathe underwater for the duration">
+            <Toggle checked={form.effects.lung} onChange={(v) => setFx('lung', v)} />
+          </Row>
+        </Card>
+
+        <SectionLabel>Effects — vitals & combat</SectionLabel>
+        <Card>
+          <Row label="Armor" hint="Added instantly on use">
+            <Slider value={form.effects.armor} min={0} max={limits.armor.max} step={1} onChange={(v) => setFx('armor', v)} />
+          </Row>
+          <Row label="Health" hint="Added instantly on use">
+            <Slider value={form.effects.health} min={0} max={limits.health.max} step={1} onChange={(v) => setFx('health', v)} />
+          </Row>
+          <Row label="Health regen" hint="HP per second while active">
             <Slider
-              value={form.effects.duration}
-              min={limits.duration.min}
-              max={limits.duration.max}
+              value={form.effects.healthRegen}
+              min={0}
+              max={limits.healthRegen.max}
+              step={0.5}
+              onChange={(v) => setFx('healthRegen', v)}
+              format={(v) => `${v}/s`}
+            />
+          </Row>
+          <Row label="Damage resistance" hint="% less damage taken while active">
+            <Slider
+              value={form.effects.damageResist}
+              min={0}
+              max={limits.damageResist.max}
               step={1}
-              onChange={(v) => setFx('duration', v)}
-              format={(v) => `${v}s`}
+              onChange={(v) => setFx('damageResist', v)}
+              format={(v) => `${v}%`}
             />
           </Row>
           <Row label="Stress relief">
@@ -222,13 +280,11 @@ export default function CreatorTab({ drugs, limits, screenEffects, useAnims, onD
           <Row label="Thirst restore">
             <Slider value={form.effects.thirst} min={0} max={limits.thirst.max} step={1} onChange={(v) => setFx('thirst', v)} />
           </Row>
-          <Row label="Armor">
-            <Slider value={form.effects.armor} min={0} max={limits.armor.max} step={1} onChange={(v) => setFx('armor', v)} />
-          </Row>
-          <Row label="Health">
-            <Slider value={form.effects.health} min={0} max={limits.health.max} step={1} onChange={(v) => setFx('health', v)} />
-          </Row>
-          <Row label="Screen effect">
+        </Card>
+
+        <SectionLabel>Effects — visuals</SectionLabel>
+        <Card>
+          <Row label="Screen effect" hint="One-shot / looping AnimPostFX overlay">
             <SelectField value={form.effects.screen} onChange={(v) => setFx('screen', v)}>
               {screenEffects.map((fx) => (
                 <option key={fx} value={fx}>
@@ -236,6 +292,24 @@ export default function CreatorTab({ drugs, limits, screenEffects, useAnims, onD
                 </option>
               ))}
             </SelectField>
+          </Row>
+          <Row label="Timecycle filter" hint="Persistent color grade for the duration">
+            <SelectField value={form.effects.timecycle} onChange={(v) => setFx('timecycle', v)}>
+              {timecycles.map((tc) => (
+                <option key={tc} value={tc}>
+                  {tc}
+                </option>
+              ))}
+            </SelectField>
+          </Row>
+          <Row label="Night vision">
+            <Toggle checked={form.effects.nightVision} onChange={(v) => setFx('nightVision', v)} />
+          </Row>
+          <Row label="Thermal vision">
+            <Toggle checked={form.effects.thermal} onChange={(v) => setFx('thermal', v)} />
+          </Row>
+          <Row label="Drunk walk" hint="Wobbly movement + camera sway">
+            <Toggle checked={form.effects.drunk} onChange={(v) => setFx('drunk', v)} />
           </Row>
           <Row label="Use animation" hint="Played when the item is consumed">
             <SelectField value={form.useAnim} onChange={(v) => setForm((f) => ({ ...f, useAnim: v }))}>
@@ -251,6 +325,45 @@ export default function CreatorTab({ drugs, limits, screenEffects, useAnims, onD
               Preview Effects
             </OutlineButton>
           </Row>
+        </Card>
+
+        <SectionLabel>Overdose</SectionLabel>
+        <Card>
+          <Row label="Enable overdose" hint="Too many uses in the window collapses the player instead">
+            <Toggle checked={form.overdose.enabled} onChange={(v) => setOd('enabled', v)} />
+          </Row>
+          {form.overdose.enabled && (
+            <>
+              <Row label="Max uses" hint="Uses allowed inside the window">
+                <Slider
+                  value={form.overdose.maxUses}
+                  min={limits.odUses.min}
+                  max={limits.odUses.max}
+                  step={1}
+                  onChange={(v) => setOd('maxUses', v)}
+                />
+              </Row>
+              <Row label="Window">
+                <Slider
+                  value={form.overdose.window}
+                  min={limits.odWindow.min}
+                  max={limits.odWindow.max}
+                  step={5}
+                  onChange={(v) => setOd('window', v)}
+                  format={(v) => `${v}s`}
+                />
+              </Row>
+              <Row label="Damage" hint="HP lost during the overdose (never lethal by itself)">
+                <Slider
+                  value={form.overdose.damage}
+                  min={limits.odDamage.min}
+                  max={limits.odDamage.max}
+                  step={1}
+                  onChange={(v) => setOd('damage', v)}
+                />
+              </Row>
+            </>
+          )}
         </Card>
 
         <div className="flex items-center justify-between">

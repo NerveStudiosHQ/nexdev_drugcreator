@@ -152,18 +152,58 @@ Config.Pickups = {
 -- EFFECT LIMITS (server clamps every drug definition against these)
 -- ═══════════════════════════════════════════════════════════════════════════
 Config.EffectLimits = {
-    sprint   = { min = 1.0, max = 1.49 },  -- run/sprint multiplier (1.49 = GTA hard cap)
-    duration = { min = 5,   max = 600 },   -- seconds the movement/stamina effects last
-    stress   = { min = 0,   max = 100 },   -- stress REMOVED
-    hunger   = { min = 0,   max = 100 },   -- hunger restored
-    thirst   = { min = 0,   max = 100 },   -- thirst restored
-    armor    = { min = 0,   max = 100 },   -- armor added (capped at 100 total)
-    health   = { min = 0,   max = 100 },   -- health added (capped at max health)
+    sprint       = { min = 1.0, max = 1.49 }, -- run/sprint multiplier (1.49 = GTA hard cap)
+    swim         = { min = 1.0, max = 1.49 }, -- swim speed multiplier
+    duration     = { min = 5,   max = 600 },  -- seconds the timed effects last
+    stress       = { min = 0,   max = 100 },  -- stress REMOVED
+    hunger       = { min = 0,   max = 100 },  -- hunger restored
+    thirst       = { min = 0,   max = 100 },  -- thirst restored
+    armor        = { min = 0,   max = 100 },  -- armor added (capped at 100 total)
+    health       = { min = 0,   max = 100 },  -- health added instantly (capped at max)
+    healthRegen  = { min = 0,   max = 10 },   -- HP regenerated per second while active
+    damageResist = { min = 0,   max = 50 },   -- % less damage taken while active
+    odUses       = { min = 2,   max = 20 },   -- overdose: max uses inside the window
+    odWindow     = { min = 30,  max = 600 },  -- overdose: window in seconds
+    odDamage     = { min = 10,  max = 90 },   -- overdose: HP lost during the overdose
 }
 
--- Screen effect options offered in the creator panel ('none' is always allowed).
+-- Screen effects (AnimPostFX) offered in the creator panel.
 Config.ScreenEffects = {
-    'none', 'DrugsMichaelAliensFight', 'DrugsTrevorClownsFight', 'ChopVision', 'FocusIn',
+    'none',
+    -- Drug trips
+    'DrugsMichaelAliensFight', 'DrugsTrevorClownsFight', 'DrugsDrivingIn', 'DrugsDrivingOut',
+    'PeyoteIn', 'PeyoteOut', 'PeyoteEndIn', 'PeyoteEndOut', 'DMT_flight_intro', 'DMT_flight',
+    'ChopVision', 'Dont_tazeme_bro', 'Rampage', 'RampageOut',
+    -- Focus / stims
+    'FocusIn', 'FocusOut', 'RaceTurbo', 'MP_race_crash', 'SniperOverlay', 'ExplosionJosh3',
+    -- Fades / mood
+    'DeathFailOut', 'DeathFailNeutralIn', 'DeathFailMPDark', 'DeathFailMPIn',
+    'MP_Celeb_Win', 'MP_Celeb_Win_Out', 'MP_Celeb_Lose', 'MP_Celeb_Lose_Out',
+    'MP_Celeb_Preload_Fade', 'HeistCelebPass', 'HeistCelebPassBW', 'HeistCelebEnd',
+    'HeistCelebToast', 'HeistLocate', 'HeistTripSkipFade', 'MP_job_load', 'MP_intro_logo',
+    'MP_corona_switch',
+    -- Character switches
+    'SwitchHUDIn', 'SwitchHUDOut', 'SwitchShortNeutralIn', 'SwitchShortFranklinIn',
+    'SwitchShortTrevorIn', 'SwitchShortMichaelIn', 'SwitchOpenMichaelIn', 'SwitchOpenFranklinIn',
+    'SwitchOpenTrevorIn', 'SwitchOpenNeutralFIB5', 'SwitchHUDMichaelOut', 'SwitchHUDFranklinOut',
+    'SwitchHUDTrevorOut', 'SwitchShortFranklinMid', 'SwitchShortMichaelMid', 'SwitchShortTrevorMid',
+    'SwitchSceneFranklin', 'SwitchSceneTrevor', 'SwitchSceneMichael', 'SwitchSceneNeutral',
+    'CamPushInNeutral', 'CamPushInFranklin', 'CamPushInMichael', 'CamPushInTrevor',
+    -- Minigames / success stingers
+    'MinigameEndNeutral', 'MinigameEndTrevor', 'MinigameEndFranklin', 'MinigameEndMichael',
+    'MinigameTransitionOut', 'MinigameTransitionIn', 'MenuMGHeistIn', 'MenuMGHeistOut',
+    'MenuMGTournamentIn', 'MenuMGSelectionIn', 'MenuMGSelectionTint',
+    'SuccessNeutral', 'SuccessFranklin', 'SuccessTrevor', 'SuccessMichael',
+}
+
+-- Timecycle modifiers (persistent color-grade filters) offered in the panel.
+Config.Timecycles = {
+    'none',
+    'stoned', 'stoned_monkeys', 'stoned_aliens', 'stoned_cutscene',
+    'trevorspliff', 'trevorspliff_blend', 'michealspliff', 'michealspliff_blend',
+    'drug_flying_base', 'drug_flying_01', 'drug_flying_02', 'drug_wobbly',
+    'drug_drive_blend01', 'drug_drive_blend02',
+    'spectator5', 'REDMIST', 'damage', 'dying', 'hud_def_blur',
 }
 
 -- Use animations selectable per drug in the creator panel. Played on the
@@ -207,9 +247,11 @@ Config.DefaultDrugs = {
         sellable = true,
         useAnim = 'smoke_joint',
         effects = {
-            sprint = 1.15, stamina = true, duration = 90,
-            stress = 25, hunger = 10, thirst = 0, armor = 0, health = 0,
-            screen = 'none',
+            sprint = 1.1, swim = 1.0, stamina = true, jump = false, lung = false,
+            duration = 90, stress = 30, hunger = 10, thirst = 0,
+            armor = 0, health = 0, healthRegen = 1, damageResist = 0,
+            nightVision = false, thermal = false, drunk = false,
+            screen = 'none', timecycle = 'stoned',
         },
         recipe = {
             craftTime = 8,
@@ -227,10 +269,13 @@ Config.DefaultDrugs = {
         price = 350,
         sellable = true,
         effects = {
-            sprint = 1.35, stamina = true, duration = 120,
-            stress = 40, hunger = 0, thirst = 0, armor = 25, health = 10,
-            screen = 'FocusIn',
+            sprint = 1.35, swim = 1.2, stamina = true, jump = false, lung = false,
+            duration = 120, stress = 40, hunger = 0, thirst = 0,
+            armor = 25, health = 10, healthRegen = 0, damageResist = 15,
+            nightVision = false, thermal = false, drunk = false,
+            screen = 'FocusIn', timecycle = 'none',
         },
+        overdose = { enabled = true, maxUses = 4, window = 180, damage = 40 },
         recipe = {
             craftTime = 15,
             amount = 1,

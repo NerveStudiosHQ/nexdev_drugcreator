@@ -275,6 +275,7 @@ export default function App() {
                       drugs={data.drugs}
                       limits={data.limits}
                       screenEffects={data.screenEffects}
+                      timecycles={data.timecycles || ['none']}
                       useAnims={data.useAnims || [{ id: 'none', label: 'None' }]}
                       onDrugsChanged={(drugs) => setData((d) => ({ ...d, drugs }))}
                       onPreview={startPreview}

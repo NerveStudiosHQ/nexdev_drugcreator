@@ -47,20 +47,45 @@ local function sanitizeDefinition(raw)
     local fx = type(raw.effects) == 'table' and raw.effects or {}
     local lim = Config.EffectLimits
     def.effects = {
-        sprint   = Util.Round(Util.Clamp(fx.sprint, lim.sprint.min, lim.sprint.max), 2),
-        stamina  = fx.stamina == true,
-        duration = math.floor(Util.Clamp(fx.duration, lim.duration.min, lim.duration.max)),
-        stress   = math.floor(Util.Clamp(fx.stress, lim.stress.min, lim.stress.max)),
-        hunger   = math.floor(Util.Clamp(fx.hunger, lim.hunger.min, lim.hunger.max)),
-        thirst   = math.floor(Util.Clamp(fx.thirst, lim.thirst.min, lim.thirst.max)),
-        armor    = math.floor(Util.Clamp(fx.armor, lim.armor.min, lim.armor.max)),
-        health   = math.floor(Util.Clamp(fx.health, lim.health.min, lim.health.max)),
-        screen   = 'none',
+        sprint       = Util.Round(Util.Clamp(fx.sprint, lim.sprint.min, lim.sprint.max), 2),
+        swim         = Util.Round(Util.Clamp(fx.swim, lim.swim.min, lim.swim.max), 2),
+        stamina      = fx.stamina == true,
+        jump         = fx.jump == true,
+        lung         = fx.lung == true,
+        nightVision  = fx.nightVision == true,
+        thermal      = fx.thermal == true,
+        drunk        = fx.drunk == true,
+        duration     = math.floor(Util.Clamp(fx.duration, lim.duration.min, lim.duration.max)),
+        stress       = math.floor(Util.Clamp(fx.stress, lim.stress.min, lim.stress.max)),
+        hunger       = math.floor(Util.Clamp(fx.hunger, lim.hunger.min, lim.hunger.max)),
+        thirst       = math.floor(Util.Clamp(fx.thirst, lim.thirst.min, lim.thirst.max)),
+        armor        = math.floor(Util.Clamp(fx.armor, lim.armor.min, lim.armor.max)),
+        health       = math.floor(Util.Clamp(fx.health, lim.health.min, lim.health.max)),
+        healthRegen  = Util.Round(Util.Clamp(fx.healthRegen, lim.healthRegen.min, lim.healthRegen.max), 1),
+        damageResist = math.floor(Util.Clamp(fx.damageResist, lim.damageResist.min, lim.damageResist.max)),
+        screen       = 'none',
+        timecycle    = 'none',
     }
     if type(fx.screen) == 'string' then
         for _, allowed in ipairs(Config.ScreenEffects) do
             if fx.screen == allowed then def.effects.screen = allowed break end
         end
+    end
+    if type(fx.timecycle) == 'string' then
+        for _, allowed in ipairs(Config.Timecycles) do
+            if fx.timecycle == allowed then def.effects.timecycle = allowed break end
+        end
+    end
+
+    -- Overdose: uses of this drug are counted server side; exceeding maxUses
+    -- inside the window triggers the overdose instead of the high.
+    if type(raw.overdose) == 'table' and raw.overdose.enabled == true then
+        def.overdose = {
+            enabled = true,
+            maxUses = math.floor(Util.Clamp(raw.overdose.maxUses, lim.odUses.min, lim.odUses.max)),
+            window  = math.floor(Util.Clamp(raw.overdose.window, lim.odWindow.min, lim.odWindow.max)),
+            damage  = math.floor(Util.Clamp(raw.overdose.damage, lim.odDamage.min, lim.odDamage.max)),
+        }
     end
 
     if type(raw.recipe) == 'table' and type(raw.recipe.ingredients) == 'table' then
@@ -155,6 +180,7 @@ Callback.Register('getPanelData', function(src)
         pickupModels = Config.Pickups.PropModels,
         pickupAnims = Config.Pickups.Animations,
         useAnims = Config.UseAnimations,
+        timecycles = Config.Timecycles,
     }
 end)
 

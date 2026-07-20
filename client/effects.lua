@@ -1,12 +1,16 @@
--- Applies drug effects locally. The real effect path ONLY runs from the
+-- Client effect engine. The real effect path ONLY runs from the
 -- server-initiated 'applyEffects' event whose payload was clamped server side
 -- after the item was verifiably consumed. Effects.Preview is a purely local,
 -- clamped, time-limited preview for the admin creator panel — it grants
 -- nothing a client couldn't already do to itself with natives.
 Effects = {}
 
-local active = nil -- { sprint, stamina, endsAt, screen }
+local active = nil        -- currently applied effect set (+ endsAt, preview flag)
+local loopRunning = false
+local prevUnderwater = nil
+local overdosing = false
 
+-- ── Helpers ─────────────────────────────────────────────────────────────────
 local function loadDict(dict)
     RequestAnimDict(dict)
     local deadline = GetGameTimer() + 5000
@@ -21,6 +25,13 @@ local function loadModel(model)
     return HasModelLoaded(model)
 end
 
+local function loadClipset(name)
+    RequestAnimSet(name)
+    local deadline = GetGameTimer() + 5000
+    while not HasAnimSetLoaded(name) and GetGameTimer() < deadline do Wait(10) end
+    return HasAnimSetLoaded(name)
+end
+
 local function clamp(v, min, max)
     v = tonumber(v) or min
     if v < min then return min end
@@ -28,9 +39,9 @@ local function clamp(v, min, max)
     return v
 end
 
-local function isAllowedScreenFx(name)
-    for _, allowed in ipairs(Config.ScreenEffects) do
-        if name == allowed then return true end
+local function inList(value, list)
+    for _, allowed in ipairs(list) do
+        if value == allowed then return true end
     end
     return false
 end
@@ -78,11 +89,140 @@ local function playUseAnim(presetId)
     end)
 end
 
+-- ── Effect engine: symmetric apply / clear ──────────────────────────────────
+local function clearActive(silent)
+    if not active then return end
+    local a = active
+    active = nil
+
+    local ped = PlayerPedId()
+    local player = PlayerId()
+    SetRunSprintMultiplierForPlayer(player, 1.0)
+    SetSwimMultiplierForPlayer(player, 1.0)
+    SetPlayerWeaponDefenseModifier(player, 1.0)
+    SetPlayerMeleeWeaponDefenseModifier(player, 1.0)
+    if a.screen and a.screen ~= 'none' then AnimpostfxStop(a.screen) end
+    if a.timecycle and a.timecycle ~= 'none' then ClearTimecycleModifier() end
+    if a.nightVision then SetNightvision(false) end
+    if a.thermal then SetSeethrough(false) end
+    if a.drunk then
+        ResetPedMovementClipset(ped, 0.5)
+        StopGameplayCamShaking(true)
+    end
+    if a.lung and prevUnderwater then
+        SetPedMaxTimeUnderwater(ped, prevUnderwater)
+        prevUnderwater = nil
+    end
+    SendNUIMessage({ action = 'effectEnd' })
+    if not silent and not a.preview then
+        Bridge.Notify('The high wears off', 'info')
+    end
+end
+
+local function startLoops()
+    if loopRunning then return end
+    loopRunning = true
+
+    -- Main loop: expiry, stamina, health regen (~1 HP tick per second).
+    CreateThread(function()
+        local regenAccum = 0
+        while active do
+            if GetGameTimer() >= active.endsAt then
+                clearActive(false)
+                break
+            end
+            local player = PlayerId()
+            if active.stamina then
+                RestorePlayerStamina(player, 1.0)
+            end
+            if active.healthRegen and active.healthRegen > 0 then
+                regenAccum += active.healthRegen * 0.2
+                if regenAccum >= 1 then
+                    local ped = PlayerPedId()
+                    local add = math.floor(regenAccum)
+                    regenAccum -= add
+                    if not IsEntityDead(ped) then
+                        SetEntityHealth(ped, math.min(GetEntityMaxHealth(ped), GetEntityHealth(ped) + add))
+                    end
+                end
+            end
+            Wait(200)
+        end
+        loopRunning = false
+    end)
+
+    -- Frame loop only while super jump is active (per-frame native).
+    CreateThread(function()
+        while active do
+            if active.jump then
+                SetSuperJumpThisFrame(PlayerId())
+                Wait(0)
+            else
+                Wait(250)
+            end
+        end
+    end)
+end
+
+--- Applies a full (already clamped) effect set. Replaces any current one.
+local function applyEffectSet(fx, label, isPreview)
+    clearActive(true)
+
+    local ped = PlayerPedId()
+    local player = PlayerId()
+
+    active = {
+        sprint = fx.sprint or 1.0,
+        swim = fx.swim or 1.0,
+        stamina = fx.stamina == true,
+        jump = fx.jump == true,
+        lung = fx.lung == true,
+        nightVision = fx.nightVision == true,
+        thermal = fx.thermal == true,
+        drunk = fx.drunk == true,
+        healthRegen = fx.healthRegen or 0,
+        damageResist = fx.damageResist or 0,
+        screen = fx.screen or 'none',
+        timecycle = fx.timecycle or 'none',
+        endsAt = GetGameTimer() + (fx.duration or 30) * 1000,
+        preview = isPreview == true,
+    }
+
+    SetRunSprintMultiplierForPlayer(player, active.sprint)
+    SetSwimMultiplierForPlayer(player, active.swim)
+    if active.damageResist > 0 then
+        local modifier = 1.0 - (active.damageResist / 100)
+        SetPlayerWeaponDefenseModifier(player, modifier)
+        SetPlayerMeleeWeaponDefenseModifier(player, modifier)
+    end
+    if active.screen ~= 'none' then AnimpostfxPlay(active.screen, 0, true) end
+    if active.timecycle ~= 'none' then
+        SetTimecycleModifier(active.timecycle)
+        SetTimecycleModifierStrength(1.0)
+    end
+    if active.nightVision then SetNightvision(true) end
+    if active.thermal then SetSeethrough(true) end
+    if active.lung then
+        prevUnderwater = GetPedMaxTimeUnderwater(ped)
+        SetPedMaxTimeUnderwater(ped, 600.0)
+    end
+    if active.drunk then
+        CreateThread(function()
+            if loadClipset('move_m@drunk@verydrunk') and active and active.drunk then
+                SetPedMovementClipset(PlayerPedId(), 'move_m@drunk@verydrunk', 0.5)
+                ShakeGameplayCam('DRUNK_SHAKE', 1.0)
+            end
+        end)
+    end
+
+    SendNUIMessage({ action = 'effectStart', label = label, duration = fx.duration })
+    startLoops()
+end
+
 -- ── Real effects (server initiated only) ────────────────────────────────────
 RegisterNetEvent('nexdev_drugcreator:client:applyEffects', function(fx)
-    if type(fx) ~= 'table' then return end
+    if type(fx) ~= 'table' or overdosing then return end
     local ped = PlayerPedId()
-    local playerId = PlayerId()
 
     if fx.useAnim and fx.useAnim ~= 'none' then
         playUseAnim(fx.useAnim)
@@ -96,42 +236,47 @@ RegisterNetEvent('nexdev_drugcreator:client:applyEffects', function(fx)
         SetEntityHealth(ped, math.min(GetEntityMaxHealth(ped), GetEntityHealth(ped) + fx.health))
     end
 
-    -- Timed effects (restarting replaces the previous drug's buff)
-    local hadActive = active ~= nil
-    active = {
-        sprint = fx.sprint or 1.0,
-        stamina = fx.stamina == true,
-        endsAt = GetGameTimer() + (fx.duration or 30) * 1000,
-        screen = fx.screen,
-    }
-
-    SetRunSprintMultiplierForPlayer(playerId, active.sprint)
-    if fx.screen and fx.screen ~= 'none' then
-        AnimpostfxPlay(fx.screen, 0, true)
-    end
+    applyEffectSet(fx, fx.label, false)
     if fx.label then
         Bridge.Notify(('%s kicks in...'):format(fx.label), 'success')
     end
-    SendNUIMessage({ action = 'effectStart', label = fx.label, duration = fx.duration })
+end)
 
-    if hadActive then return end -- loop already running
+-- ── Overdose (server initiated only) ────────────────────────────────────────
+-- Collapse, heavy visuals, gradual health loss. Never lethal by itself — it
+-- leaves the player at a sliver of health at worst.
+RegisterNetEvent('nexdev_drugcreator:client:overdose', function(data)
+    if overdosing then return end
+    overdosing = true
+    clearActive(true)
 
     CreateThread(function()
-        while active do
-            if GetGameTimer() >= active.endsAt then
-                local screen = active.screen
-                active = nil
-                SetRunSprintMultiplierForPlayer(playerId, 1.0)
-                if screen and screen ~= 'none' then AnimpostfxStop(screen) end
-                SendNUIMessage({ action = 'effectEnd' })
-                Bridge.Notify('The high wears off', 'info')
-                break
-            end
-            if active.stamina then
-                RestorePlayerStamina(playerId, 1.0)
-            end
-            Wait(active.stamina and 100 or 500)
+        local damage = clamp(data and data.damage, 10, 90)
+        local ped = PlayerPedId()
+
+        AnimpostfxPlay('Dont_tazeme_bro', 0, true)
+        SetTimecycleModifier('damage')
+        ShakeGameplayCam('DEATH_FAIL_IN_EFFECT_SHAKE', 1.0)
+        SendNUIMessage({ action = 'effectStart', label = 'Overdose', duration = 15 })
+
+        -- Damage lands over ~8 seconds while the player ragdolls.
+        local ticks = 8
+        local perTick = damage / ticks
+        for i = 1, ticks do
+            ped = PlayerPedId()
+            if IsEntityDead(ped) then break end
+            SetPedToRagdoll(ped, 1500, 1500, 0, false, false, false)
+            local hp = GetEntityHealth(ped)
+            SetEntityHealth(ped, math.floor(math.max(105, hp - perTick)))
+            Wait(1000)
         end
+
+        Wait(7000)
+        AnimpostfxStop('Dont_tazeme_bro')
+        ClearTimecycleModifier()
+        StopGameplayCamShaking(true)
+        SendNUIMessage({ action = 'effectEnd' })
+        overdosing = false
     end)
 end)
 
@@ -141,70 +286,55 @@ AddEventHandler('gameEventTriggered', function(event, data)
     if not active then return end
     local ped = PlayerPedId()
     if data[1] == ped and IsEntityDead(ped) then
-        local screen = active.screen
-        active = nil
-        SetRunSprintMultiplierForPlayer(PlayerId(), 1.0)
-        if screen and screen ~= 'none' then AnimpostfxStop(screen) end
-        SendNUIMessage({ action = 'effectEnd' })
+        clearActive(true)
     end
 end)
 
 -- ── Creator panel preview (local, clamped, time-limited) ────────────────────
-local preview = nil -- { token, screen }
-local previewToken = 0
-
-local function stopPreviewInternal()
-    if not preview then return end
-    local screen = preview.screen
-    preview = nil
-    SetRunSprintMultiplierForPlayer(PlayerId(), active and active.sprint or 1.0)
-    if screen and screen ~= 'none' then AnimpostfxStop(screen) end
-    SendNUIMessage({ action = 'effectEnd' })
-end
-
 ---@param fx table raw effect values from the creator form (clamped here)
 ---@param useAnim? string use-animation preset id
 ---@return number durationSeconds
 function Effects.Preview(fx, useAnim)
-    if type(fx) ~= 'table' then return 0 end
-    stopPreviewInternal()
+    if type(fx) ~= 'table' or overdosing then return 0 end
 
     local lim = Config.EffectLimits
-    local sprint = clamp(fx.sprint, lim.sprint.min, lim.sprint.max)
-    local duration = math.floor(clamp(fx.duration, 3, 15)) -- previews stay short
-    local screen = (type(fx.screen) == 'string' and isAllowedScreenFx(fx.screen)) and fx.screen or 'none'
+    local clamped = {
+        sprint = clamp(fx.sprint, lim.sprint.min, lim.sprint.max),
+        swim = clamp(fx.swim, lim.swim.min, lim.swim.max),
+        stamina = fx.stamina == true,
+        jump = fx.jump == true,
+        lung = fx.lung == true,
+        nightVision = fx.nightVision == true,
+        thermal = fx.thermal == true,
+        drunk = fx.drunk == true,
+        healthRegen = 0, -- no free healing from previews
+        damageResist = clamp(fx.damageResist, lim.damageResist.min, lim.damageResist.max),
+        screen = (type(fx.screen) == 'string' and inList(fx.screen, Config.ScreenEffects)) and fx.screen or 'none',
+        timecycle = (type(fx.timecycle) == 'string' and inList(fx.timecycle, Config.Timecycles)) and fx.timecycle or 'none',
+        duration = math.floor(clamp(fx.duration, 3, 15)), -- previews stay short
+    }
 
-    previewToken += 1
-    local token = previewToken
-    preview = { token = token, screen = screen }
-
-    SetRunSprintMultiplierForPlayer(PlayerId(), sprint)
-    if screen ~= 'none' then
-        AnimpostfxPlay(screen, 0, true)
-    end
+    applyEffectSet(clamped, 'Preview', true)
     if type(useAnim) == 'string' and useAnim ~= 'none' then
         playUseAnim(useAnim)
     end
-    SendNUIMessage({ action = 'effectStart', label = 'Preview', duration = duration })
-
-    SetTimeout(duration * 1000, function()
-        if preview and preview.token == token then
-            stopPreviewInternal()
-        end
-    end)
-
-    return duration
+    return clamped.duration
 end
 
 function Effects.StopPreview()
-    stopPreviewInternal()
+    if active and active.preview then
+        clearActive(true)
+    end
     useAnimToken += 1 -- also stops a running preview use-animation
     ClearPedSecondaryTask(PlayerPedId())
 end
 
 AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
-    SetRunSprintMultiplierForPlayer(PlayerId(), 1.0)
-    if active and active.screen and active.screen ~= 'none' then AnimpostfxStop(active.screen) end
-    if preview and preview.screen and preview.screen ~= 'none' then AnimpostfxStop(preview.screen) end
+    clearActive(true)
+    if overdosing then
+        AnimpostfxStop('Dont_tazeme_bro')
+        ClearTimecycleModifier()
+        StopGameplayCamShaking(true)
+    end
 end)
