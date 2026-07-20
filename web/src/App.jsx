@@ -154,6 +154,25 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [visible, close])
 
+  // Effects preview: the panel fades (watermark "peek") while the effects
+  // play on the player; clicking anywhere restores it and stops the preview.
+  const [previewing, setPreviewing] = useState(false)
+  const previewTimer = useRef(null)
+
+  const startPreview = useCallback(async (effects, useAnim) => {
+    const res = await fetchNui('previewEffects', { effects, useAnim })
+    if (!res?.ok) return
+    setPreviewing(true)
+    clearTimeout(previewTimer.current)
+    previewTimer.current = setTimeout(() => setPreviewing(false), (res.duration || 10) * 1000)
+  }, [])
+
+  const stopPreview = useCallback(() => {
+    clearTimeout(previewTimer.current)
+    setPreviewing(false)
+    fetchNui('stopPreview')
+  }, [])
+
   const startCraft = useCallback(async (name, opts) => {
     const res = await fetchNui('craftDrug', { name, ...opts })
     if (res?.ok) {
@@ -187,7 +206,10 @@ export default function App() {
       {visible && data && (
         <div className="pointer-events-auto absolute inset-0 flex items-center justify-center p-6">
           <div
-            className="nex-panel-in relative w-[900px] max-w-full flex flex-col overflow-hidden rounded-[12px] border border-[#2c2e33] bg-[#1a1b1e] text-[#c1c2c5] shadow-[0_20px_60px_rgba(0,0,0,0.65)]"
+            onClick={previewing ? stopPreview : undefined}
+            className={`nex-panel-in relative w-[900px] max-w-full flex flex-col overflow-hidden rounded-[12px] border border-[#2c2e33] bg-[#1a1b1e] text-[#c1c2c5] shadow-[0_20px_60px_rgba(0,0,0,0.65)] transition-opacity duration-200 ease-out ${
+              previewing ? 'opacity-[0.12]' : 'opacity-100'
+            }`}
             style={{ height: 'min(600px, 90vh)' }}
           >
             {/* Header */}
@@ -253,7 +275,9 @@ export default function App() {
                       drugs={data.drugs}
                       limits={data.limits}
                       screenEffects={data.screenEffects}
+                      useAnims={data.useAnims || [{ id: 'none', label: 'None' }]}
                       onDrugsChanged={(drugs) => setData((d) => ({ ...d, drugs }))}
+                      onPreview={startPreview}
                     />
                   )}
                   {shownTab === 'labs' && data.isAdmin && (

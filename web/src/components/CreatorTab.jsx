@@ -20,6 +20,7 @@ const EMPTY = {
   item: '',
   price: 100,
   sellable: true,
+  useAnim: 'none',
   effects: {
     sprint: 1.0,
     stamina: false,
@@ -42,7 +43,7 @@ function SectionLabel({ children }) {
   )
 }
 
-export default function CreatorTab({ drugs, limits, screenEffects, onDrugsChanged }) {
+export default function CreatorTab({ drugs, limits, screenEffects, useAnims, onDrugsChanged, onPreview }) {
   const [form, setForm] = useState(EMPTY)
   const [isNew, setIsNew] = useState(true)
   const [status, setStatus] = useState(null)
@@ -235,6 +236,20 @@ export default function CreatorTab({ drugs, limits, screenEffects, onDrugsChange
                 </option>
               ))}
             </SelectField>
+          </Row>
+          <Row label="Use animation" hint="Played when the item is consumed">
+            <SelectField value={form.useAnim} onChange={(v) => setForm((f) => ({ ...f, useAnim: v }))}>
+              {useAnims.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </SelectField>
+          </Row>
+          <Row label="Preview" hint="Panel fades while the effects play on you">
+            <OutlineButton small onClick={() => onPreview(form.effects, form.useAnim)}>
+              Preview Effects
+            </OutlineButton>
           </Row>
         </Card>
 
