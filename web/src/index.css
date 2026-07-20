@@ -1,28 +1,148 @@
+/* Inter, loaded from Google Fonts (no bundled font files). The @import must
+   stay above the Tailwind import so it ends up first in the emitted CSS. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+
 @import 'tailwindcss';
 
+/* NUI page: transparent so the game world shows behind the overlay. */
 html,
 body,
 #root {
-  height: 100%;
   margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
   background: transparent;
   overflow: hidden;
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
   user-select: none;
+  -webkit-user-select: none;
+}
+
+input::placeholder {
+  color: rgba(255, 255, 255, 0.32);
+}
+input:focus,
+select:focus {
+  outline: none;
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 4px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgb(52 211 153 / 0.35);
-  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 2px;
 }
 
-@keyframes slide-in {
+/* Range input rendered on top of a custom gradient-fill track (drawn by the
+   Slider component). The native track is invisible; only the thumb shows.
+   FiveM CEF is WebKit, so only the -webkit-* parts matter in game. */
+input[type='range'].nex-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range'].nex-range::-webkit-slider-runnable-track {
+  height: 16px;
+  background: transparent;
+}
+input[type='range'].nex-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3px solid #1a1b1e;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  transition: transform 0.12s ease;
+}
+input[type='range'].nex-range::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+@keyframes nexBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+.nex-blink {
+  animation: nexBlink 1.4s ease-in-out infinite;
+}
+
+/* Panel enter animation (no motion library — plain CSS keeps deps small). */
+@keyframes nexPanelIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.nex-panel-in {
+  animation: nexPanelIn 0.18s ease-out;
+}
+
+@keyframes nexFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.nex-fade-in {
+  animation: nexFadeIn 0.14s ease-out;
+}
+
+/* Tab switch: outgoing content slides up and fades, incoming slides in from
+   below. The panel swaps content between the two phases (state-driven). */
+@keyframes nexTabIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.nex-tab-in {
+  animation: nexTabIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes nexTabOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+.nex-tab-out {
+  animation: nexTabOut 0.14s ease-in forwards;
+}
+
+/* HUD toasts (selling widget) slide in from the right. */
+@keyframes nexSlideIn {
   from {
     opacity: 0;
     transform: translateX(16px);
@@ -32,20 +152,6 @@ body,
     transform: translateX(0);
   }
 }
-.animate-slide-in {
-  animation: slide-in 0.25s ease-out;
-}
-
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-.animate-pop-in {
-  animation: pop-in 0.18s ease-out;
+.nex-slide-in {
+  animation: nexSlideIn 0.25s ease-out;
 }

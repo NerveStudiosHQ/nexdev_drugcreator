@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Icon, OutlineButton, PrimaryButton, StatusText, Stepper } from './controls.jsx'
 
 function maxCraftable(recipe, counts) {
   let max = Infinity
@@ -20,12 +21,10 @@ function CycleProgress({ craft }) {
   }, [craft.cycleStart, craft.craftTime])
 
   return (
-    <div className="h-9 overflow-hidden rounded-lg bg-zinc-800">
-      <div
-        className="flex h-full items-center justify-center bg-emerald-500/30 text-xs font-medium whitespace-nowrap text-emerald-200 transition-all"
-        style={{ width: `${pct}%` }}
-      >
-        {pct > 25 && (craft.auto ? `Auto · batch ${craft.made + 1}` : `${craft.made + 1} / ${craft.target}`)}
+    <div className="relative h-9 flex-1 overflow-hidden rounded-[8px] bg-[#141517] border border-[#373a40]">
+      <div className="absolute inset-y-0 left-0 bg-white/[0.85] transition-all" style={{ width: `${pct}%` }} />
+      <div className="absolute inset-0 flex items-center justify-center text-[12px] font-semibold mix-blend-difference text-white">
+        {craft.auto ? `Auto · batch ${craft.made + 1}` : `${craft.made + 1} / ${craft.target}`}
       </div>
     </div>
   )
@@ -34,37 +33,30 @@ function CycleProgress({ craft }) {
 export default function CraftTab({ drugs, counts, craft, onStart, onCancel }) {
   const craftable = drugs.filter((d) => d.recipe)
   const [qty, setQty] = useState({})
-  const [error, setError] = useState(null)
+  const [status, setStatus] = useState(null)
 
   const start = async (drug, auto) => {
     if (craft.active) return
-    setError(null)
-    const res = await onStart(drug.name, {
-      count: Math.max(1, qty[drug.name] || 1),
-      auto,
-    })
+    setStatus(null)
+    const res = await onStart(drug.name, { count: Math.max(1, qty[drug.name] || 1), auto })
     if (res && !res.ok) {
-      setError(res.error || 'Crafting failed')
-      setTimeout(() => setError(null), 3000)
+      setStatus({ kind: 'error', text: res.error || 'Crafting failed' })
+      setTimeout(() => setStatus(null), 3000)
     }
   }
 
   if (craftable.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-zinc-500">
+      <div className="flex h-full items-center justify-center text-[13px] text-[#909296]">
         No craftable drugs have been defined yet.
       </div>
     )
   }
 
   return (
-    <div className="h-full overflow-y-auto p-6">
-      {error && (
-        <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-300">
-          {error}
-        </div>
-      )}
-      <div className="grid grid-cols-2 gap-4">
+    <div className="flex flex-col gap-3 px-5 pt-5 pb-4">
+      <StatusText status={status} />
+      <div className="grid grid-cols-2 gap-3">
         {craftable.map((drug) => {
           const max = maxCraftable(drug.recipe, counts)
           const isCrafting = craft.active && craft.name === drug.name
@@ -73,37 +65,34 @@ export default function CraftTab({ drugs, counts, craft, onStart, onCancel }) {
           return (
             <div
               key={drug.name}
-              className={`rounded-xl border p-4 transition-colors ${
-                isCrafting
-                  ? 'border-emerald-400/40 bg-emerald-500/5'
-                  : 'border-white/5 bg-zinc-900/60 hover:border-emerald-400/20'
+              className={`rounded-[8px] border bg-[#25262b] p-4 transition-colors ${
+                isCrafting ? 'border-white/40' : 'border-[#373a40]'
               }`}
             >
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="font-semibold text-white">{drug.label}</h3>
-                  <p className="text-xs text-zinc-500">
-                    yields {drug.recipe.amount}x · {drug.recipe.craftTime}s ·{' '}
-                    <span className="text-emerald-400/80">${drug.price}/unit street</span>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-[14px] font-semibold text-white truncate">{drug.label}</h3>
+                  <p className="text-[12px] text-[#909296]">
+                    yields {drug.recipe.amount}x · {drug.recipe.craftTime}s · ${drug.price}/unit
                   </p>
                 </div>
                 <span
-                  className={`rounded-md px-2 py-0.5 font-mono text-[10px] ${
-                    max > 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-500'
+                  className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium tabular-nums flex-shrink-0 ${
+                    max > 0 ? 'bg-[#2c2e33] text-white' : 'bg-[#141517] text-[#5c5f66]'
                   }`}
                 >
                   max {max}
                 </span>
               </div>
 
-              <div className="mt-3 space-y-1">
+              <div className="mt-3 space-y-1 border-t border-[#2c2e33] pt-2.5">
                 {drug.recipe.ingredients.map((ing, i) => {
                   const have = counts[ing.item] || 0
                   const enough = have >= ing.count
                   return (
-                    <div key={i} className="flex justify-between text-xs">
-                      <span className="text-zinc-400">{ing.item}</span>
-                      <span className={`font-mono ${enough ? 'text-emerald-400/90' : 'text-red-400/90'}`}>
+                    <div key={i} className="flex justify-between text-[12px]">
+                      <span className="text-[#909296]">{ing.item}</span>
+                      <span className={`tabular-nums font-medium ${enough ? 'text-[#c1c2c5]' : 'text-red-400/90'}`}>
                         {have} / {ing.count}
                       </span>
                     </div>
@@ -111,51 +100,34 @@ export default function CraftTab({ drugs, counts, craft, onStart, onCancel }) {
                 })}
               </div>
 
-              <div className="mt-4">
+              <div className="mt-3.5">
                 {isCrafting ? (
                   <div className="flex gap-2">
-                    <div className="flex-1">
-                      <CycleProgress craft={craft} />
-                    </div>
-                    <button
-                      onClick={onCancel}
-                      className="h-9 rounded-lg bg-red-500/15 px-3 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/25"
-                    >
+                    <CycleProgress craft={craft} />
+                    <OutlineButton small danger onClick={onCancel}>
+                      <Icon name="stop" className="w-3.5 h-3.5" strokeWidth={1.75} />
                       Stop
-                    </button>
+                    </OutlineButton>
                   </div>
                 ) : (
                   <div className="flex gap-2">
-                    <div className="flex h-9 items-center rounded-lg bg-zinc-800">
-                      <button
-                        onClick={() => setQty((q) => ({ ...q, [drug.name]: Math.max(1, amount - 1) }))}
-                        className="h-full w-8 text-zinc-400 hover:text-white"
-                      >
-                        −
-                      </button>
-                      <span className="w-8 text-center font-mono text-sm text-white">{amount}</span>
-                      <button
-                        onClick={() => setQty((q) => ({ ...q, [drug.name]: Math.min(Math.max(1, max), amount + 1) }))}
-                        className="h-full w-8 text-zinc-400 hover:text-white"
-                      >
-                        +
-                      </button>
-                    </div>
-                    <button
-                      onClick={() => start(drug, false)}
+                    <Stepper
+                      value={amount}
+                      min={1}
+                      max={Math.max(1, max)}
+                      onChange={(v) => setQty((q) => ({ ...q, [drug.name]: v }))}
+                    />
+                    <PrimaryButton
+                      small
+                      className="flex-1"
                       disabled={craft.active || max === 0}
-                      className="h-9 flex-1 rounded-lg bg-emerald-500/15 text-sm font-medium text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                      onClick={() => start(drug, false)}
                     >
                       Craft
-                    </button>
-                    <button
-                      onClick={() => start(drug, true)}
-                      disabled={craft.active || max === 0}
-                      title="Keeps crafting until you run out of ingredients"
-                      className="h-9 rounded-lg bg-sky-500/15 px-3 text-sm font-medium text-sky-300 transition-colors hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
+                    </PrimaryButton>
+                    <OutlineButton small disabled={craft.active || max === 0} onClick={() => start(drug, true)}>
                       Auto
-                    </button>
+                    </OutlineButton>
                   </div>
                 )}
               </div>
@@ -163,9 +135,9 @@ export default function CraftTab({ drugs, counts, craft, onStart, onCancel }) {
           )
         })}
       </div>
-      <p className="mt-4 text-center text-[11px] text-zinc-600">
-        Auto-craft pulls the required ingredients from your pockets each batch and stops when
-        they run out, you walk away from the lab, or you press Stop.
+      <p className="px-1 text-[12px] leading-relaxed text-[#909296]">
+        Auto-craft pulls the required ingredients from your pockets each batch and stops when they
+        run out, you walk away from the lab, or you press Stop.
       </p>
     </div>
   )

@@ -1,23 +1,12 @@
 import { useState } from 'react'
 import { fetchNui } from '../lib/nui.js'
+import { Card, PrimaryButton, Row, Segmented } from './controls.jsx'
 
-const MODES = [
-  {
-    id: 'auto',
-    label: 'Automatic',
-    desc: 'The hand-to-hand starts on its own as soon as a buyer reaches you.',
-  },
-  {
-    id: 'keypress',
-    label: 'Key Press',
-    desc: 'Press your interact key when a buyer is waiting in front of you.',
-  },
-  {
-    id: 'target',
-    label: 'Third Eye',
-    desc: 'Use ox_target / qb-target on the buyer to start the exchange.',
-  },
-]
+const MODE_DESC = {
+  auto: 'The hand-to-hand starts on its own as soon as a buyer reaches you.',
+  keypress: 'Press your interact key when a buyer is waiting in front of you.',
+  target: 'Use ox_target / qb-target on the buyer to start the exchange.',
+}
 
 export default function SettingsTab({ keys, settings, onSaved }) {
   const [mode, setMode] = useState(settings.mode)
@@ -32,63 +21,48 @@ export default function SettingsTab({ keys, settings, onSaved }) {
   }
 
   return (
-    <div className="mx-auto h-full max-w-xl overflow-y-auto p-6">
-      <h3 className="mb-3 text-xs font-semibold tracking-wider text-emerald-400/80 uppercase">
+    <div className="flex flex-col gap-3 px-5 pt-5 pb-4">
+      <h3 className="px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#909296]">
         Buyer interaction
       </h3>
-      <div className="space-y-2">
-        {MODES.map((m) => (
-          <button
-            key={m.id}
-            onClick={() => setMode(m.id)}
-            className={`w-full rounded-xl border p-4 text-left transition-colors ${
-              mode === m.id
-                ? 'border-emerald-400/40 bg-emerald-500/10'
-                : 'border-white/5 bg-zinc-900/60 hover:border-white/15'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className={`font-medium ${mode === m.id ? 'text-emerald-300' : 'text-zinc-200'}`}>
-                {m.label}
-              </span>
-              {mode === m.id && <span className="text-emerald-400">●</span>}
-            </div>
-            <p className="mt-1 text-xs text-zinc-500">{m.desc}</p>
-          </button>
-        ))}
-      </div>
+      <Segmented
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'auto', label: 'Automatic' },
+          { value: 'keypress', label: 'Key Press' },
+          { value: 'target', label: 'Third Eye' },
+        ]}
+      />
+      <p className="px-1 text-[12px] leading-relaxed text-[#909296]">{MODE_DESC[mode]}</p>
 
       {mode === 'keypress' && (
-        <div className="mt-5">
-          <h3 className="mb-3 text-xs font-semibold tracking-wider text-emerald-400/80 uppercase">
-            Interact key
-          </h3>
-          <div className="flex flex-wrap gap-2">
-            {Object.keys(keys)
-              .sort()
-              .map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setKey(k)}
-                  className={`h-10 w-10 rounded-lg border font-mono text-sm transition-colors ${
-                    key === k
-                      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
-                      : 'border-white/10 bg-zinc-900 text-zinc-400 hover:border-white/25'
-                  }`}
-                >
-                  {k}
-                </button>
-              ))}
-          </div>
-        </div>
+        <Card>
+          <Row label="Interact key" hint="Used when a buyer is waiting in front of you">
+            <div className="flex flex-wrap justify-end gap-1.5 max-w-[320px]">
+              {Object.keys(keys)
+                .sort()
+                .map((k) => (
+                  <div
+                    key={k}
+                    onClick={() => setKey(k)}
+                    className={`flex h-9 w-9 items-center justify-center rounded-[8px] text-[13px] font-semibold cursor-pointer transition-colors ${
+                      key === k
+                        ? 'bg-white text-black'
+                        : 'bg-[#141517] border border-[#373a40] text-[#909296] hover:text-white hover:border-white/30'
+                    }`}
+                  >
+                    {k}
+                  </div>
+                ))}
+            </div>
+          </Row>
+        </Card>
       )}
 
-      <button
-        onClick={save}
-        className="mt-6 w-full rounded-lg bg-emerald-500 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
-      >
-        {saved ? 'Saved ✓' : 'Save Settings'}
-      </button>
+      <PrimaryButton onClick={save} className="w-full">
+        {saved ? 'Saved' : 'Save Settings'}
+      </PrimaryButton>
     </div>
   )
 }

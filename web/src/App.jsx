@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchNui, useNuiEvent } from './lib/nui.js'
+import { Icon } from './components/controls.jsx'
 import CraftTab from './components/CraftTab.jsx'
 import CreatorTab from './components/CreatorTab.jsx'
 import LabsTab from './components/LabsTab.jsx'
@@ -9,9 +10,31 @@ import SellHud from './components/SellHud.jsx'
 
 const IDLE_CRAFT = { active: false, name: null, made: 0, target: 0, auto: false, craftTime: 0, cycleStart: 0 }
 
+const TAB_META = {
+  craft: { icon: 'flask', label: 'Craft' },
+  creator: { icon: 'sparkle', label: 'Creator' },
+  labs: { icon: 'pin', label: 'Labs' },
+  pickups: { icon: 'leaf', label: 'Pickups' },
+  settings: { icon: 'sliders', label: 'Settings' },
+}
+
+/* Mantine NavLink: flat row, raised neutral background when active. */
+function TabItem({ icon, label, active, onClick }) {
+  return (
+    <div
+      onClick={onClick}
+      className={`flex items-center gap-3 h-10 px-3 rounded-[8px] cursor-pointer transition-colors ${
+        active ? 'bg-[#2c2e33] text-white' : 'text-[#909296] hover:bg-[#25262b] hover:text-[#c1c2c5]'
+      }`}
+    >
+      <Icon name={icon} className="w-[18px] h-[18px] flex-shrink-0" strokeWidth={1.75} />
+      <span className="text-[14px] font-medium">{label}</span>
+    </div>
+  )
+}
+
 export default function App() {
   const [visible, setVisible] = useState(false)
-  const [tab, setTab] = useState('craft')
   const [data, setData] = useState(null)
   const [playerSettings, setPlayerSettings] = useState({ mode: 'auto', key: 'E' })
   const [craft, setCraft] = useState(IDLE_CRAFT)
@@ -21,77 +44,106 @@ export default function App() {
   const [toast, setToast] = useState(null)
   const [effect, setEffect] = useState(null)
 
+  // Two-phase tab switching (ported from nex_watermark): the sidebar
+  // highlights the target immediately, the old content plays its exit
+  // animation, then the content swaps and plays the entrance.
+  const [activeTab, setActiveTab] = useState('craft')
+  const [shownTab, setShownTab] = useState('craft')
+  const [tabAnim, setTabAnim] = useState('in')
+  const targetRef = useRef('craft')
+
+  const switchTab = useCallback((id, instant) => {
+    if (id === targetRef.current && !instant) return
+    targetRef.current = id
+    setActiveTab(id)
+    if (instant) {
+      setShownTab(id)
+      setTabAnim('in')
+      return
+    }
+    setTabAnim('out')
+    setTimeout(() => {
+      setShownTab(targetRef.current)
+      setTabAnim('in')
+    }, 140)
+  }, [])
+
   const close = useCallback(() => {
     setVisible(false)
     fetchNui('close')
   }, [])
 
   useNuiEvent(
-    useCallback((msg) => {
-      switch (msg.action) {
-        case 'open':
-          setData(msg.data)
-          setPlayerSettings(msg.playerSettings || { mode: 'auto', key: 'E' })
-          setTab(msg.tab === 'creator' && msg.data?.isAdmin ? 'creator' : msg.tab || 'craft')
-          setVisible(true)
-          break
-        case 'close':
-          setVisible(false)
-          break
-        case 'craftProgress':
-          setCraft((c) => ({
-            ...c,
-            active: true,
-            name: msg.data.name,
-            made: msg.data.made,
-            target: msg.data.target,
-            cycleStart: Date.now(),
-          }))
-          setData((d) => (d ? { ...d, ingredientCounts: msg.data.counts } : d))
-          break
-        case 'craftEnd':
-          setCraft(IDLE_CRAFT)
-          setData((d) => (d ? { ...d, ingredientCounts: msg.data.counts } : d))
-          break
-        case 'labsUpdated':
-          setData((d) => (d ? { ...d, labs: msg.labs } : d))
-          break
-        case 'pickupsUpdated':
-          setData((d) => (d ? { ...d, pickups: msg.pickups } : d))
-          break
-        case 'sellStart':
-          setSell({ active: true, sales: 0, earned: 0, warn: false, mode: msg.mode })
-          break
-        case 'sellStop':
-          setSell((s) => ({ ...s, active: false, warn: false }))
-          setOffer(null)
-          break
-        case 'sellWarn':
-          setSell((s) => ({ ...s, warn: msg.warn }))
-          break
-        case 'sellOffer':
-          setOffer({ label: msg.label, amount: msg.amount, price: msg.price })
-          break
-        case 'sellResult':
-          setOffer(null)
-          if (msg.sold) {
-            setSell((s) => ({ ...s, sales: msg.sales, earned: msg.earned }))
-            setToast({ kind: 'success', text: `Sold for $${msg.price.toLocaleString()}` })
-          } else {
-            setToast({ kind: 'error', text: msg.reason || 'The deal fell through' })
+    useCallback(
+      (msg) => {
+        switch (msg.action) {
+          case 'open': {
+            setData(msg.data)
+            setPlayerSettings(msg.playerSettings || { mode: 'auto', key: 'E' })
+            const tab = msg.tab === 'creator' && !msg.data?.isAdmin ? 'craft' : msg.tab || 'craft'
+            switchTab(tab, true)
+            setVisible(true)
+            break
           }
-          setTimeout(() => setToast(null), 3500)
-          break
-        case 'effectStart':
-          setEffect({ label: msg.label, endsAt: Date.now() + msg.duration * 1000 })
-          break
-        case 'effectEnd':
-          setEffect(null)
-          break
-        default:
-          break
-      }
-    }, []),
+          case 'close':
+            setVisible(false)
+            break
+          case 'craftProgress':
+            setCraft((c) => ({
+              ...c,
+              active: true,
+              name: msg.data.name,
+              made: msg.data.made,
+              target: msg.data.target,
+              cycleStart: Date.now(),
+            }))
+            setData((d) => (d ? { ...d, ingredientCounts: msg.data.counts } : d))
+            break
+          case 'craftEnd':
+            setCraft(IDLE_CRAFT)
+            setData((d) => (d ? { ...d, ingredientCounts: msg.data.counts } : d))
+            break
+          case 'labsUpdated':
+            setData((d) => (d ? { ...d, labs: msg.labs } : d))
+            break
+          case 'pickupsUpdated':
+            setData((d) => (d ? { ...d, pickups: msg.pickups } : d))
+            break
+          case 'sellStart':
+            setSell({ active: true, sales: 0, earned: 0, warn: false, mode: msg.mode })
+            break
+          case 'sellStop':
+            setSell((s) => ({ ...s, active: false, warn: false }))
+            setOffer(null)
+            break
+          case 'sellWarn':
+            setSell((s) => ({ ...s, warn: msg.warn }))
+            break
+          case 'sellOffer':
+            setOffer({ label: msg.label, amount: msg.amount, price: msg.price })
+            break
+          case 'sellResult':
+            setOffer(null)
+            if (msg.sold) {
+              setSell((s) => ({ ...s, sales: msg.sales, earned: msg.earned }))
+              setToast({ kind: 'success', text: `Sold for $${msg.price.toLocaleString()}` })
+            } else {
+              setToast({ kind: 'error', text: msg.reason || 'The deal fell through' })
+            }
+            setTimeout(() => setToast(null), 3500)
+            break
+          case 'effectStart':
+            setEffect({ label: msg.label, endsAt: Date.now() + msg.duration * 1000 })
+            break
+          case 'effectEnd':
+            setEffect(null)
+            break
+          default:
+            break
+        }
+      },
+      [switchTab],
+    ),
   )
 
   useEffect(() => {
@@ -121,99 +173,109 @@ export default function App() {
   const cancelCraft = useCallback(() => fetchNui('cancelCraft'), [])
 
   const tabs = [
-    { id: 'craft', label: 'Craft', show: true },
-    { id: 'creator', label: 'Creator', show: data?.isAdmin },
-    { id: 'labs', label: 'Labs', show: data?.isAdmin },
-    { id: 'pickups', label: 'Pickups', show: data?.isAdmin },
-    { id: 'settings', label: 'Settings', show: data?.allowOverride },
+    { id: 'craft', show: true },
+    { id: 'creator', show: data?.isAdmin },
+    { id: 'labs', show: data?.isAdmin },
+    { id: 'pickups', show: data?.isAdmin },
+    { id: 'settings', show: data?.allowOverride },
   ].filter((t) => t.show)
 
   return (
-    <div className="h-full w-full">
+    <div className="h-full w-full text-[#c1c2c5]">
       <SellHud sell={sell} offer={offer} toast={toast} effect={effect} />
 
       {visible && data && (
-        <div className="flex h-full items-center justify-center">
-          <div className="animate-pop-in flex h-[620px] w-[880px] flex-col overflow-hidden rounded-2xl border border-emerald-400/20 bg-zinc-950/95 shadow-2xl shadow-black/60 backdrop-blur">
+        <div className="pointer-events-auto absolute inset-0 flex items-center justify-center p-6">
+          <div
+            className="nex-panel-in relative w-[900px] max-w-full flex flex-col overflow-hidden rounded-[12px] border border-[#2c2e33] bg-[#1a1b1e] text-[#c1c2c5] shadow-[0_20px_60px_rgba(0,0,0,0.65)]"
+            style={{ height: 'min(600px, 90vh)' }}
+          >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/5 px-6 py-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/15 text-lg">
-                  🧪
-                </div>
-                <div>
-                  <h1 className="text-base font-semibold text-white">Drug Lab</h1>
-                  <p className="text-xs text-zinc-500">
-                    {data.isAdmin ? 'Administrator access' : 'Underground chemistry'}
-                  </p>
-                </div>
+            <div className="flex items-center justify-between h-[56px] px-4 border-b border-[#2c2e33] bg-[#141517] flex-shrink-0">
+              <div className="flex items-center gap-1">
+                <img
+                  src="https://r2.fivemanage.com/R7IAid9kRm2Lfcw4iVs2o/ZEX-dev-banner-1000x1000-removebg-preview.png"
+                  alt=""
+                  draggable={false}
+                  className="h-12 w-12 object-contain -ml-2"
+                />
+                <span className="text-[14px] font-semibold text-white whitespace-nowrap">
+                  Drug Creator
+                </span>
               </div>
-              <div className="flex items-center gap-2">
-                <nav className="flex gap-1 rounded-lg bg-zinc-900 p-1">
-                  {tabs.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => setTab(t.id)}
-                      className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-                        tab === t.id
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </nav>
-                <button
-                  onClick={close}
-                  className="ml-2 flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-red-500/15 hover:text-red-400"
-                >
-                  ✕
-                </button>
+              <div
+                onClick={close}
+                className="flex h-8 w-8 items-center justify-center rounded-[8px] text-[#909296] cursor-pointer hover:bg-[#25262b] hover:text-white transition-colors"
+              >
+                <Icon name="close" className="w-4 h-4" />
               </div>
             </div>
 
             {/* Body */}
-            <div className="min-h-0 flex-1">
-              {tab === 'craft' && (
-                <CraftTab
-                  drugs={data.drugs}
-                  counts={data.ingredientCounts || {}}
-                  craft={craft}
-                  onStart={startCraft}
-                  onCancel={cancelCraft}
-                />
-              )}
-              {tab === 'creator' && data.isAdmin && (
-                <CreatorTab
-                  drugs={data.drugs}
-                  limits={data.limits}
-                  screenEffects={data.screenEffects}
-                  onDrugsChanged={(drugs) => setData((d) => ({ ...d, drugs }))}
-                />
-              )}
-              {tab === 'labs' && data.isAdmin && (
-                <LabsTab
-                  labs={data.labs || []}
-                  propModels={data.propModels || []}
-                  onLabsChanged={(labs) => setData((d) => ({ ...d, labs }))}
-                />
-              )}
-              {tab === 'pickups' && data.isAdmin && (
-                <PickupsTab
-                  pickups={data.pickups || []}
-                  pickupModels={data.pickupModels || []}
-                  drugs={data.drugs}
-                  onPickupsChanged={(pickups) => setData((d) => ({ ...d, pickups }))}
-                />
-              )}
-              {tab === 'settings' && data.allowOverride && (
-                <SettingsTab
-                  keys={data.keys}
-                  settings={playerSettings}
-                  onSaved={setPlayerSettings}
-                />
-              )}
+            <div className="flex flex-1 min-h-0">
+              {/* Sidebar */}
+              <div className="relative w-[196px] flex-shrink-0 flex flex-col border-r border-[#2c2e33] bg-[#141517] p-3">
+                <div className="flex flex-col gap-1">
+                  {tabs.map((t) => (
+                    <TabItem
+                      key={t.id}
+                      icon={TAB_META[t.id].icon}
+                      label={TAB_META[t.id].label}
+                      active={activeTab === t.id}
+                      onClick={() => switchTab(t.id)}
+                    />
+                  ))}
+                </div>
+                <div className="mt-auto px-3 pb-1">
+                  <span className="text-[11px] text-[#5c5f66]">
+                    {data.isAdmin ? 'Administrator' : 'nexdev_drugcreator'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Content */}
+              <div className="relative flex-1 flex flex-col min-w-0">
+                <div
+                  key={shownTab}
+                  className={`${tabAnim === 'out' ? 'nex-tab-out' : 'nex-tab-in'} flex-1 overflow-y-auto [scrollbar-gutter:stable] min-h-0`}
+                >
+                  {shownTab === 'craft' && (
+                    <CraftTab
+                      drugs={data.drugs}
+                      counts={data.ingredientCounts || {}}
+                      craft={craft}
+                      onStart={startCraft}
+                      onCancel={cancelCraft}
+                    />
+                  )}
+                  {shownTab === 'creator' && data.isAdmin && (
+                    <CreatorTab
+                      drugs={data.drugs}
+                      limits={data.limits}
+                      screenEffects={data.screenEffects}
+                      onDrugsChanged={(drugs) => setData((d) => ({ ...d, drugs }))}
+                    />
+                  )}
+                  {shownTab === 'labs' && data.isAdmin && (
+                    <LabsTab
+                      labs={data.labs || []}
+                      propModels={data.propModels || []}
+                      onLabsChanged={(labs) => setData((d) => ({ ...d, labs }))}
+                    />
+                  )}
+                  {shownTab === 'pickups' && data.isAdmin && (
+                    <PickupsTab
+                      pickups={data.pickups || []}
+                      pickupModels={data.pickupModels || []}
+                      drugs={data.drugs}
+                      onPickupsChanged={(pickups) => setData((d) => ({ ...d, pickups }))}
+                    />
+                  )}
+                  {shownTab === 'settings' && data.allowOverride && (
+                    <SettingsTab keys={data.keys} settings={playerSettings} onSaved={setPlayerSettings} />
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </div>

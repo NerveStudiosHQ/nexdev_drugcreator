@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 
 function EffectTimer({ effect }) {
   const [remaining, setRemaining] = useState(0)
+  const [total, setTotal] = useState(1)
 
   useEffect(() => {
     if (!effect) return
+    setTotal(Math.max(1, Math.ceil((effect.endsAt - Date.now()) / 1000)))
     const tick = () => setRemaining(Math.max(0, Math.ceil((effect.endsAt - Date.now()) / 1000)))
     tick()
     const id = setInterval(tick, 1000)
@@ -12,12 +14,18 @@ function EffectTimer({ effect }) {
   }, [effect])
 
   if (!effect) return null
+  const pct = Math.max(0, Math.min(100, (remaining / total) * 100))
   return (
-    <div className="animate-slide-in flex items-center gap-2 rounded-xl border border-purple-400/25 bg-zinc-950/85 px-4 py-2.5 shadow-lg backdrop-blur">
-      <span className="text-base">💊</span>
-      <div>
-        <p className="text-xs font-medium text-purple-300">{effect.label || 'High'}</p>
-        <p className="font-mono text-[11px] text-zinc-500">{remaining}s remaining</p>
+    <div className="nex-slide-in w-full rounded-[10px] border border-[#2c2e33] bg-[#1a1b1e]/95 px-4 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
+      <div className="flex items-center justify-between">
+        <p className="text-[12px] font-semibold text-white">{effect.label || 'High'}</p>
+        <p className="text-[11px] font-medium text-[#909296] tabular-nums">{remaining}s</p>
+      </div>
+      <div className="mt-1.5 h-[4px] overflow-hidden rounded-full bg-[#2c2e33]">
+        <div
+          className="h-full rounded-full bg-white/[0.85] transition-all duration-1000 ease-linear"
+          style={{ width: `${pct}%` }}
+        />
       </div>
     </div>
   )
@@ -25,61 +33,62 @@ function EffectTimer({ effect }) {
 
 export default function SellHud({ sell, offer, toast, effect }) {
   return (
-    <div className="pointer-events-none fixed top-6 right-6 flex w-64 flex-col items-end gap-2">
+    <div className="pointer-events-none fixed top-6 right-6 flex w-60 flex-col items-end gap-2 font-sans">
       {sell.active && (
-        <div className="animate-slide-in w-full rounded-xl border border-emerald-400/25 bg-zinc-950/85 px-4 py-3 shadow-lg backdrop-blur">
+        <div className="nex-slide-in w-full rounded-[10px] border border-[#2c2e33] bg-[#1a1b1e]/95 px-4 py-3 shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              </span>
-              <span className="text-xs font-semibold tracking-wide text-emerald-300 uppercase">
+              <span className="nex-blink h-1.5 w-1.5 rounded-full bg-white" />
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white">
                 Selling
               </span>
             </div>
-            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+            <span className="rounded-[5px] bg-[#25262b] px-1.5 py-0.5 text-[10px] font-medium text-[#909296]">
               {sell.mode}
             </span>
           </div>
-          <div className="mt-2 flex justify-between text-xs">
-            <span className="text-zinc-500">
-              Sales <span className="font-mono text-zinc-200">{sell.sales}</span>
+          <div className="mt-2 flex justify-between text-[12px]">
+            <span className="text-[#909296]">
+              Sales <span className="font-semibold text-[#c1c2c5] tabular-nums">{sell.sales}</span>
             </span>
-            <span className="text-zinc-500">
+            <span className="text-[#909296]">
               Earned{' '}
-              <span className="font-mono text-emerald-300">${sell.earned.toLocaleString()}</span>
+              <span className="font-semibold text-white tabular-nums">
+                ${sell.earned.toLocaleString()}
+              </span>
             </span>
           </div>
           {sell.warn && (
-            <p className="mt-2 animate-pulse text-[11px] font-medium text-amber-400">
-              ⚠ You're leaving the sell zone!
+            <p className="nex-blink mt-2 text-[11px] font-semibold text-white">
+              You're leaving the sell zone
             </p>
           )}
         </div>
       )}
 
       {offer && (
-        <div className="animate-slide-in w-full rounded-xl border border-sky-400/25 bg-zinc-950/85 px-4 py-3 shadow-lg backdrop-blur">
-          <p className="text-xs text-sky-300">Buyer wants</p>
-          <p className="mt-0.5 text-sm text-white">
-            {offer.amount}x {offer.label}
-            <span className="float-right font-mono text-emerald-300">
-              ${offer.price.toLocaleString()}
+        <div className="nex-slide-in w-full rounded-[10px] border border-[#373a40] bg-[#1a1b1e]/95 px-4 py-3 shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
+          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#909296]">
+            Buyer wants
+          </p>
+          <p className="mt-1 flex items-baseline justify-between text-[13px] text-white">
+            <span>
+              {offer.amount}x {offer.label}
             </span>
+            <span className="font-semibold tabular-nums">${offer.price.toLocaleString()}</span>
           </p>
         </div>
       )}
 
       {toast && (
         <div
-          className={`animate-slide-in w-full rounded-xl border px-4 py-2.5 shadow-lg backdrop-blur ${
+          className={`nex-slide-in w-full rounded-[10px] border px-4 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.5)] ${
             toast.kind === 'success'
-              ? 'border-emerald-400/30 bg-emerald-950/80 text-emerald-300'
-              : 'border-red-400/30 bg-red-950/80 text-red-300'
+              ? 'border-[#2c2e33] bg-[#1a1b1e]/95 text-white'
+              : 'border-red-500/30 bg-[#1a1b1e]/95 text-red-400'
           }`}
         >
-          <p className="text-xs font-medium">{toast.text}</p>
+          <p className="text-[12px] font-semibold">{toast.text}</p>
         </div>
       )}
 
