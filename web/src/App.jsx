@@ -267,6 +267,7 @@ export default function App() {
                     <PickupsTab
                       pickups={data.pickups || []}
                       pickupModels={data.pickupModels || []}
+                      pickupAnims={data.pickupAnims || []}
                       drugs={data.drugs}
                       onPickupsChanged={(pickups) => setData((d) => ({ ...d, pickups }))}
                     />

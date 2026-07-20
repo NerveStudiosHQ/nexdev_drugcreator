@@ -15,6 +15,10 @@ local gathering = {}     -- src → true while that player is mid-gather
 local allowedModels = {}
 for _, m in ipairs(Config.Pickups.PropModels) do allowedModels[m.model] = true end
 
+local allowedAnims = {}
+for _, a in ipairs(Config.Pickups.Animations) do allowedAnims[a.id] = true end
+local defaultAnim = Config.Pickups.Animations[1] and Config.Pickups.Animations[1].id or 'pick'
+
 local function save()
     SaveResourceFile(GetCurrentResourceName(), DATA_FILE, json.encode(pickups), -1)
 end
@@ -35,7 +39,7 @@ local function clientList()
             id = p.id, item = p.item, model = p.model, coords = p.coords,
             heading = p.heading, radius = p.radius, gatherTime = p.gatherTime,
             amountMin = p.amountMin, amountMax = p.amountMax, respawn = p.respawn,
-            availableIn = availableIn,
+            anim = p.anim, availableIn = availableIn,
         }
     end
     return out
@@ -56,10 +60,12 @@ local function sanitizePickup(raw)
 
     local amountMin = math.floor(Util.Clamp(raw.amountMin, 1, 100))
     local amountMax = math.floor(Util.Clamp(raw.amountMax, amountMin, 100))
+    local anim = type(raw.anim) == 'string' and allowedAnims[raw.anim] and raw.anim or defaultAnim
     return {
         id = type(raw.id) == 'string' and raw.id:sub(1, 32) or Util.Token(),
         item = item,
         model = model,
+        anim = anim,
         amountMin = amountMin,
         amountMax = amountMax,
         respawn = math.floor(Util.Clamp(raw.respawn, 5, 3600)),
@@ -117,6 +123,7 @@ Callback.Register('addPickup', function(src, payload)
     local pickup = sanitizePickup({
         item = p.item,
         model = p.model,
+        anim = p.anim,
         amountMin = p.amountMin,
         amountMax = p.amountMax,
         respawn = p.respawn,

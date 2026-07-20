@@ -136,6 +136,16 @@ Config.Pickups = {
         { model = 'prop_barrel_02a',     label = 'Chemical Barrel' },
         { model = 'prop_box_wood02a',    label = 'Wooden Crate' },
     },
+
+    -- Gather animations admins can pick per spot. Validated server side.
+    --   type 'scenario' → TaskStartScenarioInPlace(name)
+    --   type 'anim'     → looped TaskPlayAnim(dict, anim)
+    Animations = {
+        { id = 'pick',   label = 'Pick plant (kneel)',   type = 'scenario', name = 'PROP_HUMAN_GARDENER_PLANT' },
+        { id = 'search', label = 'Search / rummage',     type = 'anim', dict = 'anim@gangops@facility@servers@bodysearch@', anim = 'player_search' },
+        { id = 'grab',   label = 'Crouch grab',          type = 'anim', dict = 'anim@mp_snowball', anim = 'pickup_snowball' },
+        { id = 'clean',  label = 'Work / wipe (kneel)',  type = 'scenario', name = 'WORLD_HUMAN_MAID_CLEAN' },
+    },
 }
 
 -- ═══════════════════════════════════════════════════════════════════════════

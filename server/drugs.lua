@@ -145,6 +145,7 @@ Callback.Register('getPanelData', function(src)
         propModels = Config.Crafting.PropModels,
         pickups = Pickups.GetAll(),
         pickupModels = Config.Pickups.PropModels,
+        pickupAnims = Config.Pickups.Animations,
     }
 end)
 

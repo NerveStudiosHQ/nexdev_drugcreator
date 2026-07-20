@@ -22,17 +22,45 @@ local function setPropVisible(id, visible)
     end
 end
 
+local animPresets
+local function getAnimPreset(id)
+    if not animPresets then
+        animPresets = {}
+        for _, a in ipairs(Config.Pickups.Animations) do animPresets[a.id] = a end
+    end
+    return animPresets[id] or animPresets[Config.Pickups.Animations[1] and Config.Pickups.Animations[1].id]
+end
+
+--- Plays the pickup's configured gather animation. Cosmetic only — the
+--- gather itself is paced and validated by the server.
+local function playGatherAnim(pickup)
+    local ped = PlayerPedId()
+    local preset = getAnimPreset(pickup.anim)
+    if not preset then return end
+
+    if preset.type == 'scenario' then
+        TaskStartScenarioInPlace(ped, preset.name, 0, true)
+    else
+        RequestAnimDict(preset.dict)
+        local deadline = GetGameTimer() + 5000
+        while not HasAnimDictLoaded(preset.dict) and GetGameTimer() < deadline do Wait(10) end
+        if HasAnimDictLoaded(preset.dict) then
+            -- flag 1 = loop, so short clips (crouch grab) repeat until cleared
+            TaskPlayAnim(ped, preset.dict, preset.anim, 4.0, -4.0, -1, 1, 0, false, false, false)
+        end
+    end
+end
+
 local function doGather(pickup)
     if busy or not isAvailable(pickup.id) then return end
     busy = true
 
-    local ped = PlayerPedId()
-    TaskStartScenarioInPlace(ped, 'PROP_HUMAN_GARDENER_PLANT', 0, true)
+    playGatherAnim(pickup)
 
     local result = Callback.Await('collectPickup', { id = pickup.id },
         (pickup.gatherTime + 5) * 1000)
 
-    ClearPedTasksImmediately(ped)
+    ClearPedTasksImmediately(PlayerPedId())
     busy = false
 
     if not result then return end

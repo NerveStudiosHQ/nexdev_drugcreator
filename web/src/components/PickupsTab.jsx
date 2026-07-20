@@ -13,9 +13,10 @@ import {
   TextField,
 } from './controls.jsx'
 
-export default function PickupsTab({ pickups, pickupModels, drugs, onPickupsChanged }) {
+export default function PickupsTab({ pickups, pickupModels, pickupAnims, drugs, onPickupsChanged }) {
   const [item, setItem] = useState('')
   const [model, setModel] = useState(pickupModels[0]?.model || 'none')
+  const [anim, setAnim] = useState(pickupAnims[0]?.id || 'pick')
   const [amountMin, setAmountMin] = useState(1)
   const [amountMax, setAmountMax] = useState(3)
   const [respawn, setRespawn] = useState(60)
@@ -45,6 +46,7 @@ export default function PickupsTab({ pickups, pickupModels, drugs, onPickupsChan
     const res = await fetchNui('addPickup', {
       item: item.trim(),
       model,
+      anim,
       amountMin,
       amountMax: Math.max(amountMin, amountMax),
       respawn,
@@ -70,6 +72,7 @@ export default function PickupsTab({ pickups, pickupModels, drugs, onPickupsChan
   }
 
   const modelLabel = (m) => pickupModels.find((p) => p.model === m)?.label || m
+  const animLabel = (a) => pickupAnims.find((x) => x.id === a)?.label || a
 
   return (
     <div className="flex flex-col gap-3 px-5 pt-5 pb-4">
@@ -104,6 +107,15 @@ export default function PickupsTab({ pickups, pickupModels, drugs, onPickupsChan
             {pickupModels.map((p) => (
               <option key={p.model} value={p.model}>
                 {p.label}
+              </option>
+            ))}
+          </SelectField>
+        </Row>
+        <Row label="Gather animation" hint="Played while the server-paced gather runs">
+          <SelectField value={anim} onChange={setAnim}>
+            {pickupAnims.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
               </option>
             ))}
           </SelectField>
@@ -153,7 +165,7 @@ export default function PickupsTab({ pickups, pickupModels, drugs, onPickupsChan
                   </span>
                 </>
               }
-              hint={`${p.coords.x.toFixed(1)}, ${p.coords.y.toFixed(1)}, ${p.coords.z.toFixed(1)} · respawn ${p.respawn}s · gather ${p.gatherTime}s`}
+              hint={`${p.coords.x.toFixed(1)}, ${p.coords.y.toFixed(1)}, ${p.coords.z.toFixed(1)} · respawn ${p.respawn}s · gather ${p.gatherTime}s · ${animLabel(p.anim)}`}
             >
               <OutlineButton small danger onClick={() => remove(p.id)}>
                 <Icon name="trash" className="w-3.5 h-3.5" strokeWidth={1.75} />
