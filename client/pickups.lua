@@ -1,0 +1,188 @@
+-- Renders ingredient gather spots and their interaction. The gather itself is
+-- paced by the SERVER (the callback only resolves after the server-side
+-- timer + re-validation) — the animation here is purely cosmetic.
+local pickups = {}
+local props = {}        -- pickup id → object handle
+local zones = {}        -- pickup id → target zone id/name
+local availableAt = {}  -- pickup id → GetGameTimer() ms when it respawns
+local busy = false
+
+local useTarget = Config.Pickups.UseTarget and Bridge.Target ~= nil
+
+local function isAvailable(id)
+    local at = availableAt[id]
+    return not at or GetGameTimer() >= at
+end
+
+local function setPropVisible(id, visible)
+    local obj = props[id]
+    if obj and DoesEntityExist(obj) then
+        SetEntityVisible(obj, visible, false)
+        SetEntityCollision(obj, visible, visible)
+    end
+end
+
+local function doGather(pickup)
+    if busy or not isAvailable(pickup.id) then return end
+    busy = true
+
+    local ped = PlayerPedId()
+    TaskStartScenarioInPlace(ped, 'PROP_HUMAN_GARDENER_PLANT', 0, true)
+
+    local result = Callback.Await('collectPickup', { id = pickup.id },
+        (pickup.gatherTime + 5) * 1000)
+
+    ClearPedTasksImmediately(ped)
+    busy = false
+
+    if not result then return end
+    if not result.ok and result.error then
+        Bridge.Notify(result.error, 'error')
+    end
+end
+
+local function spawnProp(pickup)
+    if pickup.model == 'none' then return end
+    local model = joaat(pickup.model)
+    RequestModel(model)
+    local deadline = GetGameTimer() + 5000
+    while not HasModelLoaded(model) and GetGameTimer() < deadline do Wait(10) end
+    if not HasModelLoaded(model) then return end
+
+    local obj = CreateObjectNoOffset(model, pickup.coords.x, pickup.coords.y, pickup.coords.z, false, false, false)
+    SetEntityHeading(obj, pickup.heading or 0.0)
+    FreezeEntityPosition(obj, true)
+    SetModelAsNoLongerNeeded(model)
+    props[pickup.id] = obj
+
+    if not isAvailable(pickup.id) then setPropVisible(pickup.id, false) end
+
+    if useTarget then
+        Bridge.AddPedTarget(obj, 'Gather', 'fa-solid fa-hand', function()
+            doGather(pickup)
+        end)
+    end
+end
+
+local function addZone(pickup)
+    if not useTarget or pickup.model ~= 'none' then return end
+    local coords = vec3(pickup.coords.x, pickup.coords.y, pickup.coords.z)
+    if Bridge.Target == 'ox' then
+        zones[pickup.id] = exports.ox_target:addSphereZone({
+            coords = vec3(coords.x, coords.y, coords.z + 0.5),
+            radius = pickup.radius,
+            options = {
+                {
+                    name = 'nexdev_drugcreator_pickup_' .. pickup.id,
+                    label = 'Gather',
+                    icon = 'fa-solid fa-hand',
+                    onSelect = function() doGather(pickup) end,
+                },
+            },
+        })
+    elseif Bridge.Target == 'qb' then
+        local zoneName = 'nexdev_drugcreator_pickup_' .. pickup.id
+        exports['qb-target']:AddCircleZone(zoneName, coords, pickup.radius, { useZ = true }, {
+            options = {
+                { label = 'Gather', icon = 'fa-solid fa-hand', action = function() doGather(pickup) end },
+            },
+            distance = pickup.radius,
+        })
+        zones[pickup.id] = zoneName
+    end
+end
+
+local function clearAll()
+    for id, obj in pairs(props) do
+        if DoesEntityExist(obj) then
+            if useTarget then Bridge.RemovePedTarget(obj) end
+            DeleteEntity(obj)
+        end
+        props[id] = nil
+    end
+    for id, zone in pairs(zones) do
+        if Bridge.Target == 'ox' then
+            exports.ox_target:removeZone(zone)
+        elseif Bridge.Target == 'qb' then
+            exports['qb-target']:RemoveZone(zone)
+        end
+        zones[id] = nil
+    end
+end
+
+local function rebuild(list)
+    clearAll()
+    pickups = list or {}
+    local now = GetGameTimer()
+    availableAt = {}
+    for _, pickup in ipairs(pickups) do
+        if pickup.availableIn and pickup.availableIn > 0 then
+            availableAt[pickup.id] = now + pickup.availableIn * 1000
+        end
+        spawnProp(pickup)
+        addZone(pickup)
+    end
+end
+
+RegisterNetEvent('nexdev_drugcreator:client:pickupsUpdated', function(list)
+    rebuild(list)
+    SendNUIMessage({ action = 'pickupsUpdated', pickups = list })
+end)
+
+RegisterNetEvent('nexdev_drugcreator:client:pickupDepleted', function(id, respawn)
+    availableAt[id] = GetGameTimer() + respawn * 1000
+    setPropVisible(id, false)
+end)
+
+CreateThread(function()
+    Wait(2000)
+    local result
+    repeat
+        result = Callback.Await('getPickups')
+        if not result then Wait(5000) end
+    until result
+    rebuild(result)
+
+    -- Respawn watcher: re-show props whose cooldown elapsed.
+    while true do
+        Wait(1000)
+        for id, at in pairs(availableAt) do
+            if GetGameTimer() >= at then
+                availableAt[id] = nil
+                setPropVisible(id, true)
+            end
+        end
+    end
+end)
+
+-- Marker + interact key fallback (also draws markers for 'none'-model spots).
+CreateThread(function()
+    while true do
+        local sleep = 1000
+        local pos = GetEntityCoords(PlayerPedId())
+        for _, pickup in ipairs(pickups) do
+            local coords = vec3(pickup.coords.x, pickup.coords.y, pickup.coords.z)
+            local dist = #(pos - coords)
+            if dist < 30.0 and isAvailable(pickup.id) then
+                sleep = 0
+                if pickup.model == 'none' then
+                    DrawMarker(1, coords.x, coords.y, coords.z, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                        pickup.radius * 2.0, pickup.radius * 2.0, 0.5, 56, 189, 248, 90, false, false, 2, false, nil, nil, false)
+                end
+                if not useTarget and dist < pickup.radius and not busy then
+                    BeginTextCommandDisplayHelp('STRING')
+                    AddTextComponentSubstringPlayerName('Press ~b~[E]~s~ to gather')
+                    EndTextCommandDisplayHelp(0, false, false, -1)
+                    if IsControlJustPressed(0, Config.Pickups.InteractKey) then
+                        doGather(pickup)
+                    end
+                end
+            end
+        end
+        Wait(sleep)
+    end
+end)
+
+AddEventHandler('onResourceStop', function(res)
+    if res == GetCurrentResourceName() then clearAll() end
+end)
