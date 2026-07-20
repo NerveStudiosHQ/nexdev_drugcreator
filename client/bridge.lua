@@ -1,5 +1,36 @@
 Bridge = {}
 
+-- ── Runtime settings mirror ─────────────────────────────────────────────────
+-- Client mirror of the server's runtime settings (defined here, in the first
+-- client file, so RS always exists before any other script runs). Values are
+-- informational only on this side — every outcome is still validated server
+-- side against the server's own copy.
+RS = { values = {} }
+
+--- Runtime setting with fallback while the first sync is pending.
+function RS.Get(key, fallback)
+    local v = RS.values[key]
+    if v == nil then return fallback end
+    return v
+end
+
+RegisterNetEvent('nexdev_drugcreator:client:settingsUpdated', function(values)
+    RS.values = type(values) == 'table' and values or {}
+    TriggerEvent('nexdev_drugcreator:client:rsRefresh')
+end)
+
+CreateThread(function()
+    Wait(1500)
+    local result
+    repeat
+        result = Callback.Await('getRuntimeSettings')
+        if not result then Wait(5000) end
+    until result
+    RS.values = result
+    TriggerEvent('nexdev_drugcreator:client:rsRefresh')
+end)
+
+-- ── Framework detection ─────────────────────────────────────────────────────
 local framework = Config.Framework
 if framework == 'auto' then
     if GetResourceState('qbx_core') == 'started' then framework = 'qbx'

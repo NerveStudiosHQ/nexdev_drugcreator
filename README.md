@@ -25,15 +25,44 @@ Supports **ESX**, **QBCore** and **QBX** (auto-detected).
   third eye or **E**; a harvested spot is depleted for everyone until it respawns.
   Persisted to `data/pickups.json`.
 - **Street selling** (`/selldrugs`) —
-  - Phone prop is put in the player's hand while selling.
-  - NPCs walk up to the player to buy.
+  - Full phone sequence: the player pulls the phone out, idles in a texting pose with
+    occasional typing/swipe motions, and puts it away when selling ends.
+  - NPCs walk up to the player to buy — nearby ambient peds are used first
+    (`BuyerSearchRadius`, 25 m), and if none are around a buyer is spawned 12–20 m away
+    on a safe sidewalk spot (`SpawnBuyers` / `SpawnDistance` / `SpawnModels`).
   - Interaction is configurable: **automatic** hand-to-hand, **key press** (default `E`,
     changeable in config *and* from the in-game Settings tab), or **third eye**
     (ox_target / qb-target).
   - Leaving the **50 m radius** (configurable) auto-cancels the session and buyers stop coming.
   - Live selling HUD: sales count, earnings, offer popups, leave-zone warning.
-- **Drug effects on use** — faster sprint speed, infinite stamina, stress relief, hunger,
-  thirst, armor, health, optional screen effect, all with a configurable duration.
+- **Drug effects on use** — a full per-drug effect suite, all configured from sliders and
+  toggles in the creator panel and clamped server side:
+  - *Movement*: sprint & swim speed multipliers, infinite stamina, super jump,
+    underwater breathing.
+  - *Vitals & combat*: instant armor/health, health regen per second, % damage
+    resistance, stress relief, hunger/thirst restore.
+  - *Visuals*: the full AnimPostFX screen-effect catalog (~75 effects: drug trips,
+    peyote, DMT, focus, rampage, switches…), persistent timecycle color filters
+    (stoned, spliff, flying…), night vision, thermal vision, drunk walk with camera sway.
+  - *Use animation*: joint prop + smoking, eating, drinking presets.
+  - *Overdose*: per-drug limit — too many uses inside a time window collapses the
+    player (ragdoll, heavy visuals, gradual HP loss; never lethal by itself) instead of
+    giving the high. Tracked server side so it can't be bypassed.
+  - All of it previewable live from the creator panel.
+- **In-game Config tab** (admin only) — every gameplay value is editable live from the
+  panel and persists to `data/settings.json`: all selling tuning (radius, chances,
+  intervals, amounts, price variance, payment type/item, dispatch), lab & pickup
+  interaction mode (**third eye vs marker + E**, switchable at runtime), auto-craft cap,
+  leaderboard visibility. `config.lua` only supplies defaults — no more file editing or
+  restarts for balance changes.
+- **Top Sellers leaderboard** — persistent per-character sales & earnings
+  (`data/leaderboard.json`), shown as a paginated tab in the same UI (public or
+  admin-only, toggleable in-game). Admins can post the top 10 to Discord — the webhook
+  URL is read **only** from a server convar, never stored in the resource:
+  ```cfg
+  set nexdev_drugcreator_webhook "https://discord.com/api/webhooks/…"
+  ```
+  (use `set`, **not** `setr` — `setr` would replicate the URL to clients)
 - **Server-authoritative** — see [Security](#security).
 
 ## Installation

@@ -27,6 +27,8 @@ server_scripts {
     'server/util.lua',
     'server/bridge.lua',
     'server/callback.lua',
+    'server/settings.lua',
+    'server/leaderboard.lua',
     'server/labs.lua',
     'server/pickups.lua',
     'server/drugs.lua',
@@ -40,4 +42,6 @@ files {
     'data/drugs.json',
     'data/labs.json',
     'data/pickups.json',
+    'data/settings.json',
+    'data/leaderboard.json',
 }
